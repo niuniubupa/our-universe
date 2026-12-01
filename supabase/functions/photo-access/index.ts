@@ -1,0 +1,67 @@
+import { createClient } from 'npm:@supabase/supabase-js@2'
+import { objectKey, signedRead, uploadPolicy } from '../_shared/oss.mjs'
+
+const origins = (Deno.env.get('ALLOWED_ORIGINS') || 'https://niuniubupa.github.io').split(',').map(v => v.trim())
+const config = {
+  accessKey: Deno.env.get('OSS_ACCESS_KEY_ID') || '',
+  secret: Deno.env.get('OSS_ACCESS_KEY_SECRET') || '',
+  bucket: 'our-universe-photos-us',
+  // Use the official endpoint first. A CNAME does not make a private file public.
+  host: 'https://our-universe-photos-us.oss-cn-shanghai.aliyuncs.com',
+}
+const PUBLIC_KEY = Deno.env.get('APP_SUPABASE_PUBLISHABLE_KEY') || 'sb_publishable_1cZJTMWbytQQqwrH9fdshg_GjE2EJV0'
+
+Deno.serve(async request => {
+  const origin = request.headers.get('origin') || ''
+  const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin', ...(origins.includes(origin) ? { 'Access-Control-Allow-Origin': origin } : {}) }
+  const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers })
+  if (origin && !origins.includes(origin)) return reply({ error: '不允许的网站来源' }, 403)
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' } })
+  if (request.method !== 'POST') return reply({ error: 'Method not allowed' }, 405)
+  try {
+    const auth = request.headers.get('Authorization') || ''
+    if (!auth.startsWith('Bearer ')) return reply({ error: '请先登录' }, 401)
+    const client = createClient(Deno.env.get('SUPABASE_URL')!, PUBLIC_KEY, { global: { headers: { Authorization: auth } }, auth: { persistSession: false, autoRefreshToken: false } })
+    // Do not replace with JWT decoding: getUser verifies the token remotely.
+    const { data: { user }, error: authError } = await client.auth.getUser(auth.slice(7))
+    if (authError || !user) return reply({ error: '登录已过期，请重新登录' }, 401)
+    const member = await client.from('members').select('id').eq('id', user.id).maybeSingle()
+    if (member.error || !member.data) return reply({ error: '你不属于这个双人空间' }, 403)
+    if (!config.secret || !config.accessKey) return reply({ error: '请先在后台设置 OSS 访问密钥' }, 503)
+    const body = await request.json()
+    if (body.action === 'upload') {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(body.contentType) || !Number.isInteger(body.size) || body.size < 1 || body.size > 20971520 || !Number.isInteger(body.previewSize) || body.previewSize < 1 || body.previewSize > 4194304) return reply({ error: '照片格式或大小不符合要求' }, 400)
+      const id = crypto.randomUUID()
+      const { error } = await client.from('photos').insert({ id, owner_id: user.id, caption: String(body.caption || '').slice(0,200), content_type: body.contentType, size: body.size, preview_size: body.previewSize })
+      if (error) throw error
+      const original = await uploadPolicy(config, objectKey(user.id, id, 'original'), body.contentType, body.size)
+      const preview = await uploadPolicy(config, objectKey(user.id, id, 'preview'), 'image/webp', body.previewSize)
+      return reply({ id, original, preview })
+    }
+    if (body.action === 'finalize') {
+      const { data: photo, error } = await client.from('photos').select('*').eq('id', body.id).eq('owner_id', user.id).is('deleted_at', null).single()
+      if (error || !photo) return reply({ error: '找不到这张照片' }, 404)
+      for (const variant of ['original','preview']) {
+        const result = await fetch(await signedRead(config, objectKey(user.id, photo.id, variant), 'HEAD'), { method: 'HEAD' })
+        const expectedSize = variant === 'original' ? photo.size : photo.preview_size
+        const expectedType = variant === 'original' ? photo.content_type : 'image/webp'
+        if (!result.ok || Number(result.headers.get('content-length')) !== expectedSize || result.headers.get('content-type')?.split(';')[0] !== expectedType) return reply({ error: '照片尚未上传完整，请重试' }, 400)
+      }
+      const updated = await client.from('photos').update({ ready: true }).eq('id', photo.id)
+      if (updated.error) throw updated.error
+      return reply({ ok: true })
+    }
+    if (body.action === 'read') {
+      if (!Array.isArray(body.ids) || !body.ids.length || body.ids.length > 100 || body.ids.some((id: unknown) => typeof id !== 'string')) return reply({ error: '无效的照片请求' }, 400)
+      const { data, error } = await client.from('photos').select('id,owner_id').in('id', body.ids).eq('ready', true).is('deleted_at', null)
+      if (error) throw error
+      const urls = Object.fromEntries(await Promise.all(data.map(async photo => [photo.id, await signedRead(config, objectKey(photo.owner_id, photo.id, body.original === true ? 'original' : 'preview'))])))
+      return reply({ urls })
+    }
+    return reply({ error: '未知操作' }, 400)
+  } catch (error) {
+    // Do not print bearer tokens, signed URLs or request bodies to logs.
+    console.error('photo-access failed', error instanceof Error ? error.name : 'request error')
+    return reply({ error: '照片请求失败，请检查后台配置或稍后重试' }, 500)
+  }
+})

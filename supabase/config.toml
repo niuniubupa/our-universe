@@ -1,0 +1,4 @@
+[functions.photo-access]
+# The function verifies the bearer token with auth.getUser() on EVERY request.
+# This accommodates publishable keys and asymmetric Supabase signing keys.
+verify_jwt = false
