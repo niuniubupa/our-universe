@@ -13,15 +13,20 @@ test('collage uses varied sizes without overlapping photographs on desktop or ph
  }
 });
 
-test('collage has two symmetric heart lobes, a visible notch, and one narrow bottom point',()=>{
+test('collage follows the 15-photo reference proportions, asymmetry and bottom tip on both screens',()=>{
+ assert.equal(COLLAGE_COUNT,15);
+ const anchors=[[0,108,66,42,42],[2,254,64,89,89],[4,110,115,87,86],[9,254,160,87,88],[12,153,209,94,93],[14,202,305,45,45]];
  for(const compact of [false,true]){
+  const scale=compact?1.6:1.8;
+  for(const [index,left,top,width,height] of anchors){
+   const p=collageSlot(index,compact);
+   assert.ok(Math.abs((p.x-p.width/2)/scale+223-left)<1e-8);
+   assert.ok(Math.abs((p.y-p.height/2)/scale+207-top)<1e-8);
+   assert.equal(p.width,width*scale);assert.equal(p.height,height*scale);
+  }
   const slots=Array.from({length:COLLAGE_COUNT},(_,i)=>collageSlot(i,compact));
-  const covers=(x,y)=>slots.some(p=>Math.abs(x-p.x)<p.width/2&&Math.abs(y-p.y)<p.height/2);
-  const unitX=compact?50:70;
-  assert.equal(covers(0,-230),false);
-  assert.equal(covers(-2.5*unitX,-230),true);assert.equal(covers(2.5*unitX,-230),true);
-  assert.equal(covers(0,230),true);assert.equal(covers(2.5*unitX,230),false);
-  for(const slot of slots)assert.ok(slots.some(other=>Math.abs(other.x+slot.x)<.001&&other.y===slot.y&&other.width===slot.width&&other.height===slot.height));
+  assert.ok(slots[14].y>Math.max(...slots.slice(0,14).map(p=>p.y)));
+  assert.notEqual(slots[0].width,slots[2].width);
  }
 });
 

@@ -1,19 +1,18 @@
 export type MemorySlot={x:number;y:number;width:number;height:number;tilt:number}
-// Two rounded lobes, an open notch and a narrowing point, built from whole prints.
-const heartTiles=[
- [1,0,3,3],[6,0,3,3],
- [0,1,1,1],[0,2,1,1],[4,1,1,1],[4,2,1,1],
- [5,1,1,1],[5,2,1,1],[9,1,1,1],[9,2,1,1],
- [1,3,1,1],[8,3,1,1],
- [2,3,2,2],[4,3,2,2],[6,3,2,2],
- [3,5,1,1],[6,5,1,1],[4,5,2,2],
+// Measured photo rectangles from the supplied 431 x 359 reference, not a grid.
+// [left, top, width, height]; decorative icons and the cropped corner avatar omitted.
+const referenceTiles=[
+ [108,66,42,42],[157,66,42,43],[254,64,89,89],
+ [59,112,42,41],[110,115,87,86],[206,115,39,39],[349,115,37,38],
+ [59,159,42,41],[207,160,38,40],[254,160,87,88],[349,160,38,39],
+ [104,210,43,43],[153,209,94,93],[254,259,59,58],[202,305,45,45],
 ]
-export const COLLAGE_COUNT=heartTiles.length
+export const COLLAGE_COUNT=referenceTiles.length
 export const JOURNEY_DURATION=15000
 export function collageSlot(index:number,compact=false):MemorySlot{
- const [col,row,w,h]=heartTiles[index%heartTiles.length]
- const unitX=compact?50:70,unitY=78,gap=compact?5:7
- return {x:(col+w/2-5)*unitX,y:(row+h/2-3.5)*unitY,width:w*unitX-gap,height:h*unitY-gap,tilt:0}
+ const [left,top,width,height]=referenceTiles[index%referenceTiles.length]
+ const scale=compact?1.6:1.8
+ return {x:(left+width/2-223)*scale,y:(top+height/2-207)*scale,width:width*scale,height:height*scale,tilt:0}
 }
 const fraction=(value:number)=>value-Math.floor(value)
 export function journeyPosition(index:number,phase:number,compact=false){

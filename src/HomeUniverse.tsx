@@ -12,7 +12,7 @@ type Props={photos:Photo[];cover?:Photo;busy:boolean;openPhoto:(index:number)=>v
 type DisplayMode=UniverseMode|'collage'|'journey'
 const modes:Array<{id:DisplayMode;label:string}>=[{id:'heart',label:'照片爱心'},{id:'wall',label:'回忆照片墙'},{id:'sphere',label:'回忆星球'},{id:'ring',label:'双环回忆'},{id:'collage',label:'心形拼贴'},{id:'journey',label:'时光穿梭'}]
 
-function WallPhotoCard({photo,index,featured,style,pick,tabIndex}:{photo:Photo;index:number;featured:boolean;style:CSSProperties;pick:(photo:Photo)=>void;tabIndex:number}){
+function WallPhotoCard({photo,index,featured,style,pick,tabIndex,filled=false}:{photo:Photo;index:number;featured:boolean;style:CSSProperties;pick:(photo:Photo)=>void;tabIndex:number;filled?:boolean}){
  const [current,setCurrent]=useState(photo)
  const [previous,setPrevious]=useState<Photo>()
  const displayed=useRef(photo)
@@ -31,6 +31,7 @@ function WallPhotoCard({photo,index,featured,style,pick,tabIndex}:{photo:Photo;i
   return()=>{alive=false;preload.onload=null;clearTimeout(finish)}
  },[photo.id,photo.url])
  return <button className="universe-photo" data-universe-index={index} data-photo-id={current.id} tabIndex={tabIndex} aria-label={(featured?'设为主照片：':'查看照片：')+(current.caption || '我们的回忆')} onClick={()=>pick(current)} style={style}><span className="universe-tile-frame">
+  {filled && <CachedImage className="collage-photo-ambient" src={current.url} alt="" draggable={false}/>}
   {previous && <CachedImage className="universe-tile-previous" src={previous.url} alt=""/>}
   <CachedImage key={current.id} src={current.url} alt={current.caption || '我们的回忆'} loading={index<18?'eager':'lazy'} draggable={false}/>
  </span></button>
@@ -191,7 +192,7 @@ export function HomeUniverse(p:Props){
    if(event.key==='ArrowLeft'){event.preventDefault();move(-1)}
    if(event.key===' '){event.preventDefault();setPaused(value=>!value)}
   }}>
-   {ordered.length && (mode==='collage'||mode==='journey')?<MemoryLayouts mode={mode} compact={compact} scale={scale} paused={paused||keyboardFocus} photos={Array.from({length:cardCount},(_,i)=>(mode==='collage'?p.photos.find(photo=>photo.id===wallIds[i]):undefined)||ordered[i%ordered.length])} renderPhoto={(photo,index,style)=><WallPhotoCard key={index} photo={photo} index={index} tabIndex={index<ordered.length?0:-1} featured={false} pick={shown=>{const i=p.photos.findIndex(item=>item.id===shown.id);if(i>=0)p.openPhoto(i)}} style={style}/>}/>:
+   {ordered.length && (mode==='collage'||mode==='journey')?<MemoryLayouts mode={mode} compact={compact} scale={scale} paused={paused||keyboardFocus} photos={Array.from({length:cardCount},(_,i)=>(mode==='collage'?p.photos.find(photo=>photo.id===wallIds[i]):undefined)||ordered[i%ordered.length])} renderPhoto={(photo,index,style)=><WallPhotoCard key={index} photo={photo} index={index} tabIndex={index<ordered.length?0:-1} filled={mode==='collage'} featured={false} pick={shown=>{const i=p.photos.findIndex(item=>item.id===shown.id);if(i>=0)p.openPhoto(i)}} style={style}/>}/>:
     ordered.length ? <div className="universe-world" style={{'--world-scale':scale} as CSSProperties}><div className="universe-orbit">{Array.from({length:cardCount},(_,i)=>{
     const photo=(mode==='wall'?p.photos.find(photo=>photo.id===wallIds[i]):undefined) || ordered[i%ordered.length]
     const position=universePosition(mode as UniverseMode,i,cardCount,featuredMode?pathPhase.current[mode as 'heart' | 'ring']:0,compact)

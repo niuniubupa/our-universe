@@ -4,7 +4,9 @@
 .home-info-stage .memory-layout .universe-photo{padding:0;border-radius:0;border:0;background:transparent;box-shadow:none;transition:filter .3s;}
 .home-info-stage .memory-layout .universe-tile-frame{background:transparent;overflow:visible;}
 .home-info-stage .memory-layout .universe-photo:hover{box-shadow:none;filter:brightness(1.07);}
-.memory-collage .universe-photo{animation:collage-memory-float 10s ease-in-out infinite;animation-delay:calc(var(--memory-index)*-.73s);}
+.memory-collage .universe-photo{animation:none;}
+.home-info-stage .memory-collage .universe-tile-frame{overflow:hidden;isolation:isolate;}
+.home-info-stage .memory-collage .universe-tile-frame>img.collage-photo-ambient{object-fit:cover;filter:blur(12px);scale:1.15;opacity:.8;animation:none;z-index:-1;}
 .memory-journey .universe-photo{will-change:transform,opacity;}
 .memory-layout .universe-photo:focus-visible{outline:3px solid #9f795e;outline-offset:4px;}
 .memory-motion-paused .universe-photo{animation-play-state:paused;}
