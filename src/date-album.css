@@ -2,3 +2,11 @@
 @media(max-width:680px){.dated-album{margin-top:30px}.album-day{padding-left:14px;padding-bottom:25px;margin-bottom:23px}.album-day-heading{gap:12px;margin-bottom:16px;flex-wrap:wrap}.day-stamp{width:49px;min-height:60px}.day-stamp strong{font-size:1.6rem}.day-stamp span{font-size:.5rem}.album-day-heading h2{font-size:1.05rem;line-height:1.8;margin-top:5px}.album-day-heading .eyebrow{font-size:.36rem}.day-photo-count{font-size:.61rem;margin-left:62px;margin-top:-7px;width:100%}.album-day .gallery.polaroid{gap:27px 14px!important}.album-day .photo-card small{font-size:.55rem}}
 
 .photo-card-actions{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-top:15px;padding-top:11px;border-top:1px dashed #e8d6dc}.gallery.polaroid .photo-card-actions .cover-choice,.gallery.polaroid .photo-card-actions .edit-photo{margin:0}.photo-trash-action{position:static!important;display:flex;align-items:center;gap:5px;color:#ac7686;font-size:.63rem;padding:7px 8px;border:1px solid #ead7dd;border-radius:8px;background:#fffaf6}.photo-trash-action:hover{background:#f5e7eb;color:#a35f76}.photo-card-actions button:disabled{opacity:.5;cursor:wait}.photo-trash-action:focus-visible{outline:2px solid #b9809e;outline-offset:3px}@media(max-width:680px){.photo-card-actions{gap:7px}.photo-trash-action{font-size:.58rem;padding:7px 5px}}
+
+/* Photographs and their captions sit on solid paper, never over another image. */
+.has-photo-backdrop .dated-album{background:#fffaf4;padding:30px;border:1px solid #eee2d7;border-radius:18px;box-shadow:0 12px 35px #533d4e12;}
+.has-photo-backdrop .dated-album .photo-card{background:#fffdf8;opacity:1;backdrop-filter:none;}
+.has-photo-backdrop .dated-album .photo-open,.has-photo-backdrop .dated-album .photo-card-actions{background:#fffdf8;}
+.has-photo-backdrop .dated-album .day-stamp{background:#f4e8e4;}
+.has-photo-backdrop .dated-album .album-day:before{box-shadow:0 0 0 6px #fffaf4;}
+@media(max-width:680px){.has-photo-backdrop .dated-album{padding:20px 14px;border-radius:15px;}.has-photo-backdrop .dated-album .album-day{padding-left:10px;}}
