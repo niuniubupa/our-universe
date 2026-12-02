@@ -25,6 +25,7 @@ import { BatchUploader } from './BatchUploader'
 import { ProvinceSelect } from './ProvinceSelect'
 import { FootprintMap } from './FootprintMap'
 import './home-mobile.css'
+import './home-keepsake.css'
 
 type Tab = 'home' | 'photos' | 'map' | 'diary' | 'chat' | 'plans' | 'settings'
 const tabs: { id: Tab; label: string; icon: typeof Home }[] = [

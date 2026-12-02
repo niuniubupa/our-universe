@@ -1,0 +1,54 @@
+/* One quiet editorial panel replaces the arch, nested cards and clock pills. */
+.home-with-info .home-info-left{padding:26px 22px 22px;background:#fffdf8f2;border:1px solid #ffffffb3;border-radius:18px;box-shadow:0 14px 45px #42332a14;color:#594c47;}
+.home-with-info .home-together{display:block;min-height:0;padding:0;text-align:left;border:0;border-radius:0;background:none;box-shadow:none;}
+.home-with-info .home-together:before,.home-with-info .home-together:after{display:none;}
+.home-with-info .home-together>.home-info-kicker{display:block;font:10px/1.6 Arial,sans-serif;letter-spacing:.18em;color:#9e8d83;}
+.home-with-info .home-name-pair{justify-content:flex-start;gap:8px;margin:18px 0 8px;}
+.home-with-info .home-name-pair>span{gap:8px;}
+.home-with-info .home-name-pair strong{font-family:'Noto Serif SC','Songti SC',serif;font-size:19px;line-height:1.6;letter-spacing:.06em;color:#54453e;}
+.home-with-info .home-name-pair svg{width:12px;height:12px;color:#b58b76;}
+.home-with-info .home-together h2{font:12px/1.7 Arial,sans-serif;letter-spacing:.05em;color:#9a877d;margin:0 0 20px;}
+.home-with-info .home-day-label{display:none;}
+.home-with-info .home-day-number{justify-content:flex-start;gap:9px;margin:0 0 12px;}
+.home-with-info .home-day-number>strong{font:400 clamp(68px,5.8vw,94px)/1 Georgia,serif;letter-spacing:-.07em;padding-right:.07em;color:#805c49;text-shadow:none;}
+.home-with-info .home-day-number>span{font-size:12px;color:#a28c7e;}
+.home-with-info .home-day-number>span:first-child{display:none;}
+.home-with-info .home-day-clock{justify-content:flex-start;gap:9px;margin:0 0 22px;color:#796e66;}
+.home-with-info .home-day-clock>span{font:15px/1.5 Georgia,serif;min-width:0;background:none;border:0;border-radius:0;padding:0;}
+.home-with-info .home-day-clock small{font:10px/1 Arial,sans-serif;color:#aa978a;margin-left:4px;}
+.home-with-info .home-day-clock i{font-size:10px;color:#c7b5a8;}
+.home-with-info .home-start-date{justify-content:flex-start;padding:15px 0 0;font:11px/1.7 Arial,sans-serif;color:#938175;border-color:#e7ded5;gap:7px;}
+.home-with-info .home-start-date>svg{width:13px;height:13px;}
+.home-with-info .home-start-date>svg:last-child{display:block;margin-left:auto;opacity:.6;}
+.home-with-info .home-date-footnote{display:none;}
+.home-with-info .home-little-records{background:none;border:0;border-top:1px solid #e7ded5;border-radius:0;box-shadow:none;margin:21px 0 0;padding:20px 0 0;text-align:left;}
+.home-with-info .home-little-records>.home-info-kicker{display:none;}
+.home-with-info .home-record-grid{margin:0;gap:0;}
+.home-with-info .home-record-grid>button{gap:8px;padding:4px 0;align-items:flex-start;border-radius:0;}
+.home-with-info .home-record-grid>button+button{padding-left:12px;border-left:1px solid #ece4dc;}
+.home-with-info .home-record-grid>button>svg{display:none;}
+.home-with-info .home-record-grid strong{font:26px/1.2 Georgia,serif;color:#625044;}
+.home-with-info .home-record-grid span{font:10px/1.6 Arial,sans-serif;color:#9c8879;}
+.home-with-info .home-record-grid>button:hover{background:none;color:#805c49;}
+.home-with-info .home-personal-line{font-family:'Noto Serif SC','Songti SC',serif;font-size:13px;line-height:2;color:#877669;text-align:left;margin:23px 0 20px;padding:0;border-radius:0;background:none;text-shadow:none;}
+.home-with-info .home-personal-line:before{display:none;}
+.home-with-info .home-record-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;}
+.home-with-info .home-record-actions>button{width:100%;min-height:37px;padding:9px 6px;font-size:11px;border-radius:9px;color:#836958;border-color:#d9c8b7;background:transparent;box-shadow:none;}
+.home-with-info .home-record-actions>button:first-child{color:#fffaf4;border-color:#896b55;background:#896b55;}
+.home-with-info .home-record-actions>button>svg{width:13px;height:13px;}
+@media(max-width:1250px) and (min-width:1051px){.home-with-info .home-info-left{padding:22px 16px 18px;}.home-with-info .home-record-grid>button+button{padding-left:8px;}.home-with-info .home-name-pair strong{font-size:17px;}.home-with-info .home-record-actions>button{font-size:10px;}}
+@media(max-width:680px){
+ .home-with-info .home-info-left{display:contents;}
+ .home-with-info .home-together{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'names days' 'title days' 'clock days' 'date date';gap:0 15px;padding:22px 23px 15px;border:1px solid #fff9;border-radius:15px;background:#fffdf8f2;box-shadow:0 7px 22px #42332a0c;}
+ .home-with-info .home-together>.home-info-kicker{display:none;}
+ .home-with-info .home-name-pair{margin:0;align-self:center;}.home-with-info .home-name-pair strong{font-size:18px;}
+ .home-with-info .home-together h2{margin:4px 0 0;font-size:11px;}
+ .home-with-info .home-day-number{margin:0;gap:6px;align-self:center;}.home-with-info .home-day-number>strong{font-size:65px;}.home-with-info .home-day-number>span{font-size:11px;}
+ .home-with-info .home-day-clock{gap:7px;margin:10px 0 17px;}.home-with-info .home-day-clock>span{font-size:13px;}.home-with-info .home-day-clock small{font-size:9px;}
+ .home-with-info .home-start-date{padding-top:11px;font-size:10px;}
+ .home-with-info .home-little-records{margin:0;border:1px solid #fff9;border-radius:15px;background:#fffdf8ed;padding:18px 23px;}
+ .home-with-info .home-record-grid{gap:12px;}.home-with-info .home-record-grid>button{align-items:center;}.home-with-info .home-record-grid>button+button{padding-left:0;}
+ .home-with-info .home-personal-line{text-align:center;font-size:13px;background:#fffdf8e8;border-radius:12px;padding:13px 17px;margin:0;}
+ .home-with-info .home-record-actions{gap:10px;}.home-with-info .home-record-actions>button{font-size:13px;min-height:42px;}
+}
+@media(max-width:360px){.home-with-info .home-together{padding:18px 17px 13px;}.home-with-info .home-name-pair strong{font-size:16px;}.home-with-info .home-day-number>strong{font-size:56px;}.home-with-info .home-day-clock{gap:5px;}}
