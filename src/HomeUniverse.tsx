@@ -6,10 +6,11 @@ import { shuffled } from './random-photos'
 import { universePosition, universeTransform, UNIVERSE_COUNT, type UniverseMode } from './photo-universe'
 import './home-universe.css'
 import { MemoryLayouts } from './MemoryLayouts'
+import { COLLAGE_COUNT } from './memory-layout'
 
 type Props={photos:Photo[];cover?:Photo;busy:boolean;openPhoto:(index:number)=>void;upload:()=>void}
 type DisplayMode=UniverseMode|'collage'|'journey'
-const modes:Array<{id:DisplayMode;label:string}>=[{id:'heart',label:'照片爱心'},{id:'wall',label:'回忆照片墙'},{id:'sphere',label:'回忆星球'},{id:'ring',label:'双环回忆'},{id:'collage',label:'回忆拼贴'},{id:'journey',label:'时光穿梭'}]
+const modes:Array<{id:DisplayMode;label:string}>=[{id:'heart',label:'照片爱心'},{id:'wall',label:'回忆照片墙'},{id:'sphere',label:'回忆星球'},{id:'ring',label:'双环回忆'},{id:'collage',label:'心形拼贴'},{id:'journey',label:'时光穿梭'}]
 
 function WallPhotoCard({photo,index,featured,style,pick,tabIndex}:{photo:Photo;index:number;featured:boolean;style:CSSProperties;pick:(photo:Photo)=>void;tabIndex:number}){
  const [current,setCurrent]=useState(photo)
@@ -66,7 +67,7 @@ export function HomeUniverse(p:Props){
  const [keyboardFocus,setKeyboardFocus]=useState(false)
  const [scale,setScale]=useState(1)
  const [compact,setCompact]=useState(()=>window.matchMedia('(max-width:680px)').matches)
- const cardCount=mode==='collage'?(compact?10:16):mode==='journey'?(compact?24:48):compact?24:UNIVERSE_COUNT
+ const cardCount=mode==='collage'?COLLAGE_COUNT:mode==='journey'?(compact?32:64):compact?24:UNIVERSE_COUNT
  useEffect(()=>{const query=window.matchMedia('(max-width:680px)');const change=()=>setCompact(query.matches);query.addEventListener('change',change);return()=>query.removeEventListener('change',change)},[])
  const [selected,setSelected]=useState(0)
  const [wallIds,setWallIds]=useState<string[]>([])
