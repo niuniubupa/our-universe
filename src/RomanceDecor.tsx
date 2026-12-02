@@ -1,8 +1,8 @@
-import {useEffect,useRef,useState,type CSSProperties} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties} from 'react'
 import {Heart,Sparkles} from 'lucide-react'
 import './romance-decor.css'
 import {giftPose,giftStage,oppositePerson,touchingDecor,type DecorPerson,type DecorGift,type DecorRect,type DecorInteraction} from './decor-interaction'
-import {initialDecorPoints,nextDecorPoint,theatreFrame,type DecorPoint} from './decor-wander'
+import {decorSide,initialDecorPoints,nextDecorPoint,theatreFrame,type DecorPoint} from './decor-wander'
 
 type Preferences={visible:boolean;motion:boolean}
 // Start the new decoration experience enabled, including devices with older settings.
@@ -29,9 +29,9 @@ function Wanderer({name,index,paused,children}:{name:string;index:number;paused:
  const [locked,setLocked]=useState(false)
  const held=useRef(false)
  const [settled,setSettled]=useState(false)
- const side=useRef<'left'|'right'>(index%2===0?'left':'right')
+ const side=useRef<'left'|'right'>(decorSide(name,index))
  const point=useRef<DecorPoint|undefined>(undefined)
- useEffect(()=>{
+ useLayoutEffect(()=>{
   const node=element.current,parent=node?.parentElement
   if(!node || !parent)return
   let timer:ReturnType<typeof setTimeout>|undefined
@@ -43,21 +43,26 @@ function Wanderer({name,index,paused,children}:{name:string;index:number;paused:
    const next=nextDecorPoint(width,height,node!.offsetWidth,node!.offsetHeight,side.current,Math.random,point.current)
    point.current=next;setPosition(next)
   }
-  const observer=new ResizeObserver(()=>{
+  function measure(){
+   if(parent!.clientWidth<=0 || parent!.clientHeight<=0)return
+   // Never commit a zero-sized layout as the starting position.
+   if(name==='boy'||name==='girl')side.current=decorSide(name,index)
    if(!initialized && point.current){
     initialized=true
-    const kept={x:Math.max(0,Math.min(parent.clientWidth-node.offsetWidth,point.current.x)),y:Math.max(0,Math.min(parent.clientHeight-node.offsetHeight,point.current.y))}
+    const kept=nextDecorPoint(parent!.clientWidth,parent!.clientHeight,node!.offsetWidth,node!.offsetHeight,side.current,()=>.5,point.current)
     point.current=kept;setPosition(kept);return
    }
    if(!initialized || !point.current){
     initialized=true
-    const items=Array.from(parent.querySelectorAll<HTMLElement>('.decor-wander')).map(item=>({index:Number(item.dataset.actorIndex),width:item.offsetWidth,height:item.offsetHeight}))
-    const initial=initialDecorPoints(parent.clientWidth,parent.clientHeight,items).get(index)
+    const items=Array.from(parent!.querySelectorAll<HTMLElement>('.decor-wander')).map(item=>({index:Number(item.dataset.actorIndex),width:item.offsetWidth,height:item.offsetHeight,side:decorSide(item.dataset.decorName||'',Number(item.dataset.actorIndex))}))
+    const initial=initialDecorPoints(parent!.clientWidth,parent!.clientHeight,items).get(index)
     if(initial){point.current=initial;setPosition(initial)}
     // First paint at the separated starting spots, never animate out of (0,0).
     reveal=requestAnimationFrame(()=>{reveal=requestAnimationFrame(()=>setSettled(true))})
    }else move()
-  })
+  }
+  const observer=new ResizeObserver(measure)
+  measure()
   observer.observe(parent)
   function schedule(){timer=setTimeout(()=>{setDuration(7+Math.random()*5);move();schedule()},7500+Math.random()*5500)}
   function command(event:Event){
@@ -67,7 +72,7 @@ function Wanderer({name,index,paused,children}:{name:string;index:number;paused:
     const rect=node!.getBoundingClientRect(),bounds=parent!.getBoundingClientRect()
     held.current=true;setLocked(true);point.current={x:rect.left-bounds.left,y:rect.top-bounds.top};setPosition(point.current)
    }else if(detail.action==='deliver'){
-    side.current=detail.side;point.current={x:detail.x,y:detail.y};setPosition(point.current)
+    side.current=name==='boy'||name==='girl'?decorSide(name,index):detail.side;point.current={x:detail.x,y:detail.y};setPosition(point.current)
    }else{held.current=false;setLocked(false)}
   }
   parent.addEventListener('decor-command',command)

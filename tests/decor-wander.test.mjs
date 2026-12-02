@@ -1,6 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialDecorPoints,nextDecorPoint,theatreFrame} from '../src/decor-wander.ts';
+import {decorSide,initialDecorPoints,nextDecorPoint,theatreFrame} from '../src/decor-wander.ts';
+
+test('boy stays left and girl right regardless of ordering; six actors start three per side on phones too',()=>{
+ assert.equal(decorSide('boy',1),'left');assert.equal(decorSide('girl',0),'right');
+ const names=['boy','girl','cat','dog','roses','letter'];
+ for(const [width,height] of [[1366,650],[390,600],[320,420]]){
+  const items=names.map((name,index)=>({index,width:48,height:index<2?48:72,side:decorSide(name,index)}));
+  const points=initialDecorPoints(width,height,items,()=>.5);
+  assert.equal(items.filter(item=>item.side==='left').length,3);
+  for(const side of ['left','right']){
+   const column=items.filter(item=>item.side===side);
+   for(const item of column){const p=points.get(item.index);assert.ok(side==='left'?p.x<width/2:p.x>width/2);assert.ok(p.y>0);}
+   for(let i=1;i<column.length;i++)assert.ok(points.get(column[i].index).y>=points.get(column[i-1].index).y+column[i-1].height);
+  }
+ }
+});
 test('initial actors are separated on both sides before wandering starts',()=>{
  const items=[74,74,111,111,111,111,168].map((height,index)=>({index,width:index===6?150:74,height}));
  const points=initialDecorPoints(1366,650,items,()=>.5);

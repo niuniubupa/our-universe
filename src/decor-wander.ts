@@ -1,8 +1,9 @@
 export type DecorPoint={x:number;y:number}
-export function initialDecorPoints(width:number,height:number,items:Array<{index:number;width:number;height:number}>,random=Math.random){
+export function decorSide(name:string,index:number):'left'|'right'{return name==='boy'?'left':name==='girl'?'right':index%2===0?'left':'right'}
+export function initialDecorPoints(width:number,height:number,items:Array<{index:number;width:number;height:number;side?:'left'|'right'}>,random=Math.random){
  const result=new Map<number,DecorPoint>()
  for(const side of [0,1]){
-  const column=items.filter(item=>item.index%2===side && item.width>0 && item.height>0)
+  const column=items.filter(item=>(item.side?item.side===(side===0?'left':'right'):item.index%2===side) && item.width>0 && item.height>0)
   const total=column.reduce((sum,item)=>sum+item.height,0)
   const gap=Math.max(0,(height-total)/(column.length+1))
   let y=gap

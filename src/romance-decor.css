@@ -46,4 +46,11 @@
 @media(max-width:1000px){.theatre-top{width:100px}}
 @media(max-width:680px){.romance-roaming .wander-boy,.romance-roaming .wander-girl{display:block;width:48px}.romance-roaming .wander-cat,.romance-roaming .wander-dog{width:42px}.theatre-top{width:82px;top:0}.interaction-caption{font-size:8px;bottom:-13px}}
 @media(max-height:450px){.theatre-top{width:75px}.romance-roaming .wander-boy,.romance-roaming .wander-girl{display:block;width:44px}}
+
+/* Characters keep their own edge; all six actors participate on small screens. */
+.romance-roaming .wander-boy{left:0;right:auto;top:0;}
+.romance-roaming .wander-girl{left:0;right:auto;top:0;}
+@media(max-width:1000px){.romance-roaming .wander-roses,.romance-roaming .wander-letter{display:block;width:48px;}}
+@media(max-width:680px){.romance-roaming .wander-roses,.romance-roaming .wander-letter{width:40px;}}
+@media(max-height:600px){.romance-roaming .wander-roses,.romance-roaming .wander-letter{display:block;}}
 @media(prefers-reduced-motion:reduce){.theatre-top{animation:none!important}}
