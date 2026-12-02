@@ -6,5 +6,5 @@ dist/
 .supabase/
 .npm-cache/
 *.tsbuildinfo
-
+tmp/
 supabase/.temp/

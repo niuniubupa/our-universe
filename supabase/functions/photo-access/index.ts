@@ -31,9 +31,17 @@ Deno.serve(async request => {
     const body = await request.json()
     if (body.action === 'upload') {
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(body.contentType) || !Number.isInteger(body.size) || body.size < 1 || body.size > 20971520 || !Number.isInteger(body.previewSize) || body.previewSize < 1 || body.previewSize > 4194304) return reply({ error: '照片格式或大小不符合要求' }, 400)
-      const id = crypto.randomUUID()
-      const { error } = await client.from('photos').insert({ id, owner_id: user.id, caption: String(body.caption || '').slice(0,200), content_type: body.contentType, size: body.size, preview_size: body.previewSize })
-      if (error) throw error
+      const id = body.id || crypto.randomUUID()
+      // Validate IDs and always resolve retries through caller-scoped RLS.
+      objectKey(user.id, id, 'original')
+      if (body.id) {
+        const { data: existing, error } = await client.from('photos').select('id,content_type,size,preview_size').eq('id', id).eq('owner_id', user.id).is('deleted_at', null).single()
+        if (error || !existing) return reply({ error: '无法重试：记录不存在或不属于当前账号' }, 403)
+        if (existing.content_type !== body.contentType || existing.size !== body.size || existing.preview_size !== body.previewSize) return reply({ error: '重试文件与原始上传记录不匹配' }, 409)
+      } else {
+        const { error } = await client.from('photos').insert({ id, owner_id: user.id, caption: String(body.caption || '').slice(0,200), content_type: body.contentType, size: body.size, preview_size: body.previewSize })
+        if (error) throw error
+      }
       const original = await uploadPolicy(config, objectKey(user.id, id, 'original'), body.contentType, body.size)
       const preview = await uploadPolicy(config, objectKey(user.id, id, 'preview'), 'image/webp', body.previewSize)
       return reply({ id, original, preview })
@@ -42,13 +50,27 @@ Deno.serve(async request => {
       const { data: photo, error } = await client.from('photos').select('*').eq('id', body.id).eq('owner_id', user.id).is('deleted_at', null).single()
       if (error || !photo) return reply({ error: '找不到这张照片' }, 404)
       for (const variant of ['original','preview']) {
-        const result = await fetch(await signedRead(config, objectKey(user.id, photo.id, variant), 'HEAD'), { method: 'HEAD' })
+        const label = variant === 'original' ? '原图' : '预览图'
+        let result: Response
+        try {
+          result = await fetch(await signedRead(config, objectKey(user.id, photo.id, variant), 'HEAD'), { method: 'HEAD', headers: { 'Accept-Encoding': 'identity' }, signal: AbortSignal.timeout(15000) })
+        } catch {
+          return reply({ error: `${label}已上传，但照片接口连接 OSS 验证文件失败或超时。稍后使用“恢复已上传照片”重试` }, 502)
+        }
+        if (!result.ok) {
+          console.error('oss-head failed', { variant, status: result.status, requestId: result.headers.get('x-oss-request-id') })
+          const reason = result.status === 403 ? '请检查 RAM 是否拥有新 Bucket 的 oss:GetObject 权限及密钥是否配对' : result.status === 404 ? '未找到文件，请核对新 Bucket 及文件路径' : '请查看照片接口调用日志'
+          return reply({ error: `确认${label}失败：OSS HTTP ${result.status}，${reason}` }, 502)
+        }
         const expectedSize = variant === 'original' ? photo.size : photo.preview_size
         const expectedType = variant === 'original' ? photo.content_type : 'image/webp'
-        if (!result.ok || Number(result.headers.get('content-length')) !== expectedSize || result.headers.get('content-type')?.split(';')[0] !== expectedType) return reply({ error: '照片尚未上传完整，请重试' }, 400)
+        const actualSize = Number(result.headers.get('content-length'))
+        const actualType = result.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+        if (actualSize !== expectedSize) return reply({ error: `${label}大小不匹配：预期 ${expectedSize} 字节，实际 ${actualSize} 字节；请核对文件是否完整` }, 409)
+        if (actualType !== expectedType) return reply({ error: `${label}格式不匹配：预期 ${expectedType}，实际 ${actualType || '未返回类型'}；请检查 OSS 文件元信息` }, 409)
       }
       const updated = await client.from('photos').update({ ready: true }).eq('id', photo.id)
-      if (updated.error) throw updated.error
+      if (updated.error) return reply({ error: `文件验证成功，但相册登记失败（数据库代码 ${updated.error.code}），请检查 photos 表的 ready 更新权限` }, 500)
       return reply({ ok: true })
     }
     if (body.action === 'read') {

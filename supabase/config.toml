@@ -2,3 +2,15 @@
 # The function verifies the bearer token with auth.getUser() on EVERY request.
 # This accommodates publishable keys and asymmetric Supabase signing keys.
 verify_jwt = false
+
+[functions.mail-delivery]
+# Verifies scheduler shared secret OR member JWT inside the function.
+verify_jwt = false
+
+[functions.login-gallery]
+# Intentional public preview pool only, controlled by an owner-approved switch.
+verify_jwt = false
+
+[functions.voice-access]
+# Verifies the member JWT and record permissions inside the function.
+verify_jwt = false

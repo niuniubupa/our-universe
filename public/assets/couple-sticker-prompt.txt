@@ -1,0 +1,6 @@
+Identity reference: the couple selfie provided by the user in this conversation.
+
+Use the provided couple selfie as the identity reference. Create ONE adorable romantic couple sticker illustration on a fully transparent background, both people together, waist-up, with their entire heads, glasses and hands fully visible, centered with generous transparent margins. Preserve recognizable distinguishing traits: man on left short black slightly tousled hair, large round black glasses, white T-shirt; woman on right black hair, large dark glasses, white tee with dark neckline. Both smile softly and make cute peace/V hand gestures. Give both equal visual weight and affectionate closeness. Cute tasteful chibi proportions, warm hand-drawn pastel illustration, refined linework, soft peach blush and muted dusty rose accents, cream white sticker contour around the couple, subtle soft shadow. The result should feel like a custom couple scrapbook sticker for a romantic website, charming but not childish. No photo background, no scenery, no rectangular frame, no text, no watermark. Transparent background must remain truly transparent.
+
+Generated with the built-in image generation tool. Transparency enabled.
+The website animation is provided separately by src/CoupleSticker.tsx and src/couple-sticker.css.

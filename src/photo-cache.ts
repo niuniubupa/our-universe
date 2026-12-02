@@ -1,0 +1,103 @@
+const PREFIX='our-universe-previews-v1-'
+const MAX_AGE=7*86400000
+export function previewKey(source:string){
+ try{const url=new URL(source);return url.protocol==='https:' && url.hostname==='our-universe-photos-us.oss-cn-shanghai.aliyuncs.com' && /^\/couple\/[\da-f-]+\/[\da-f-]+\/preview$/.test(url.pathname)?url.origin+url.pathname:null}catch{return null}
+}
+type Options={storage?:CacheStorage;fetcher?:typeof fetch;createURL?:(blob:Blob)=>string;revokeURL?:(url:string)=>void;now?:()=>number;maxBytes?:number;maxEntries?:number}
+// Preview bytes only. Neither signing credentials nor original files are persisted.
+export class PhotoPreviewCache{
+ private owner:string|undefined
+ private epoch=0
+ private memory=new Map<string,{url:string;size:number}>()
+ private pending=new Map<string,Promise<string>>()
+ private controllers=new Set<AbortController>()
+ private writes:Promise<unknown>=Promise.resolve()
+ private clearing:Promise<unknown>=Promise.resolve()
+ private diskUsage=new Map<string,Map<string,number>>()
+ private active=0
+ private waiters:Array<()=>void>=[]
+ private listeners=new Set<()=>void>()
+ private options:Required<Omit<Options,'storage'>>&Pick<Options,'storage'>
+ constructor(options:Options={}){this.options={fetcher:fetch,createURL:blob=>URL.createObjectURL(blob),revokeURL:url=>URL.revokeObjectURL(url),now:Date.now,maxBytes:80*1024*1024,maxEntries:200,...options}}
+ subscribe(listener:()=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener)}}
+ setOwner(owner:string|null){if(this.owner===owner)return;const previous=this.owner;this.owner=owner||undefined;this.reset();if(previous!==undefined || !owner)this.clearing=this.purge();this.notify()}
+ private reset(){this.epoch++;for(const controller of this.controllers)controller.abort();this.controllers.clear();for(const item of this.memory.values())this.options.revokeURL(item.url);this.memory.clear();this.pending.clear();this.diskUsage.clear()}
+ private notify(){for(const listener of this.listeners)listener()}
+ async clear(){this.reset();this.clearing=this.purge();this.notify();await this.clearing}
+ private purge(){this.writes=this.writes.catch(()=>{}).then(async()=>{try{const names=await this.options.storage?.keys();await Promise.all((names||[]).filter(name=>name.startsWith(PREFIX)).map(name=>this.options.storage!.delete(name)))}catch{/* Private browsing may disable storage. */}});return this.writes}
+ peek(source:string){const key=previewKey(source);return key && this.owner?this.memory.get(key)?.url:undefined}
+ get(source:string):Promise<string>{
+  const key=previewKey(source)
+  if(!key || !this.owner)return Promise.resolve(source)
+  const hit=this.memory.get(key);if(hit){this.memory.delete(key);this.memory.set(key,hit);return Promise.resolve(hit.url)}
+  const pending=this.pending.get(key);if(pending)return pending
+  const epoch=this.epoch,owner=this.owner
+  const work=this.load(source,key,owner,epoch).catch(()=>epoch===this.epoch?source:'').finally(()=>{if(epoch===this.epoch)this.pending.delete(key)})
+  this.pending.set(key,work);return work
+ }
+ private async load(source:string,key:string,owner:string,epoch:number){
+  if(this.active>=6)await new Promise<void>(resolve=>this.waiters.push(resolve))
+  else this.active++
+  try{
+   await this.clearing
+   if(epoch!==this.epoch)return ''
+   let blob:Blob|undefined
+   try{
+    const response=await (await this.options.storage?.open(PREFIX+owner))?.match(key)
+    if(response && this.options.now()-Number(response.headers.get('X-Cached-At')||0)<MAX_AGE)blob=await response.blob()
+   }catch{/* Storage is optional. */}
+   if(epoch!==this.epoch)return ''
+   if(!blob){
+    const controller=new AbortController();this.controllers.add(controller)
+    const timeout=setTimeout(()=>controller.abort(),15000)
+    try{const response=await this.options.fetcher(source,{mode:'cors',credentials:'omit',signal:controller.signal,cache:'default'});if(!response.ok || !response.headers.get('Content-Type')?.startsWith('image/'))return source;blob=await response.blob()}finally{clearTimeout(timeout);this.controllers.delete(controller)}
+    if(epoch!==this.epoch)return ''
+    if(blob.size<=this.options.maxBytes)this.persist(key,blob,owner,epoch)
+   }
+   if(epoch!==this.epoch)return ''
+   // Keep existing mounted images valid; the memory budget stops new allocations.
+   const bytes=[...this.memory.values()].reduce((sum,item)=>sum+item.size,0)
+   if(this.memory.size>=this.options.maxEntries || bytes+blob.size>this.options.maxBytes)return source
+   const url=this.options.createURL(blob);this.memory.set(key,{url,size:blob.size});return url
+  }finally{const next=this.waiters.shift();if(next)next();else this.active--}
+ }
+ private persist(key:string,blob:Blob,owner:string,epoch:number){
+  this.writes=this.writes.catch(()=>{}).then(async()=>{
+   if(epoch!==this.epoch || !this.options.storage)return
+   try{
+    const cache=await this.options.storage.open(PREFIX+owner)
+    if(epoch!==this.epoch)return
+    let sizes=this.diskUsage.get(owner)
+    if(!sizes){sizes=new Map();for(const request of await cache.keys()){const item=await cache.match(request);sizes.set(request.url,Number(item?.headers.get('X-Photo-Bytes')||0))}this.diskUsage.set(owner,sizes)}
+    await cache.delete(key)
+    await cache.put(key,new Response(blob,{headers:{'Content-Type':blob.type,'X-Cached-At':String(this.options.now()),'X-Photo-Bytes':String(blob.size)}}))
+    sizes.delete(key);sizes.set(key,blob.size)
+    let total=[...sizes.values()].reduce((sum,size)=>sum+size,0)
+    while(sizes.size>this.options.maxEntries || total>this.options.maxBytes){const oldest=sizes.entries().next().value;if(!oldest)break;await cache.delete(oldest[0]);sizes.delete(oldest[0]);total-=oldest[1]}
+   }catch{/* Quota/CORS/storage failures must never prevent viewing a photo. */}
+  })
+ }
+ async flush(){await this.writes}
+}
+
+export class SignedPreviewCache{
+ private owner=''
+ private epoch=0
+ private urls=new Map<string,{url:string;until:number}>()
+ private pending=new Map<string,Promise<string|undefined>>()
+ private now:()=>number
+ constructor(now=Date.now){this.now=now}
+ setOwner(owner:string|null){if((owner||'')!==this.owner){this.owner=owner||'';this.clear()}}
+ clear(){this.epoch++;this.urls.clear();this.pending.clear()}
+ async read(ids:string[],loader:(ids:string[])=>Promise<{urls:Record<string,string>}>){
+  if(!this.owner)return loader(ids)
+  const epoch=this.epoch,missing=[...new Set(ids)].filter(id=>!this.pending.has(id) && (!this.urls.has(id)||this.urls.get(id)!.until<=this.now()))
+  if(missing.length){
+   const batch=loader(missing)
+   for(const id of missing){const task=batch.then(result=>{const url=result.urls[id];if(url && epoch===this.epoch){let expiry=this.now()+240000;try{expiry=Math.min(expiry,Number(new URL(url).searchParams.get('Expires'))*1000-30000)}catch{}if(expiry>this.now())this.urls.set(id,{url,until:expiry})}return url}).finally(()=>{if(epoch===this.epoch)this.pending.delete(id)});this.pending.set(id,task)}
+  }
+  const values=await Promise.all(ids.map(async id=>[id,await this.pending.get(id)||this.urls.get(id)?.url] as const))
+  if(epoch!==this.epoch)throw new Error('登录账号已变化，请重新打开照片')
+  return {urls:Object.fromEntries(values.filter(([,url])=>url)) as Record<string,string>}
+ }
+}

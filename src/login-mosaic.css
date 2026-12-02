@@ -1,0 +1,73 @@
+/* Full-screen masonry: each photograph determines its own height. */
+.memory-photo-backdrop { position: fixed; inset: 0; overflow: hidden; background: #65575c; }
+.memory-photo-grid {
+  inset: 6px 6px auto;
+  display: grid;
+  grid-template-columns: 1.15fr .85fr 1.08fr .92fr 1.12fr .88fr;
+  grid-template-rows: none;
+  grid-template-areas: none;
+  align-items: start;
+  gap: 7px;
+  transform: none;
+  animation: none;
+  will-change: auto;
+}
+.memory-photo-column { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.memory-photo-tile {
+  display: block;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: #b6a09f;
+  box-shadow: 0 5px 15px #221b241c;
+  overflow: hidden;
+}
+.memory-photo-tile img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  /* Natural height preserves the full photograph without letterboxing. */
+  object-fit: contain;
+  filter: saturate(.94) brightness(.98);
+  animation: full-photo-in 1.8s ease both;
+}
+.memory-photo-placeholder { aspect-ratio: 3/4; height: auto; min-height: 120px; }
+.memory-photo-column-1 .memory-photo-placeholder { aspect-ratio: 1/1; }
+.memory-photo-column-2 .memory-photo-placeholder { aspect-ratio: 4/3; }
+.memory-photo-column-3 .memory-photo-placeholder { aspect-ratio: 4/5; }
+.memory-photo-veil { background: radial-gradient(ellipse at 50% 48%,#3b2b3f73 8%,#3d31354f 58%,#4a373b33); backdrop-filter: none; }
+.memory-photo-vignette { background: radial-gradient(ellipse at 50% 52%,#3429310d 12%,#30253140 100%),linear-gradient(#281e294d,transparent 28%,transparent 70%,#281e2970); }
+@keyframes full-photo-in { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 1000px) {
+  .memory-photo-grid { grid-template-columns: 1.12fr .88fr 1.06fr .94fr; gap: 6px; }
+  .memory-photo-column { gap: 6px; }
+  .memory-photo-column:nth-child(n+5) { display: none; }
+}
+@media (max-width: 600px) {
+  .memory-photo-grid { inset: 4px 4px auto; grid-template-columns: 1.08fr .9fr 1.02fr; gap: 5px; }
+  .memory-photo-column { gap: 5px; }
+  .memory-photo-column:nth-child(n+4) { display: none; }
+  .memory-photo-tile { border-radius: 6px; }
+  .memory-photo-veil { background: #392d3c75; }
+}
+@media (prefers-reduced-motion: reduce) { .memory-photo-tile img { animation: none; } }
+
+/* Hold each frame's original proportions while the next full photograph
+   dissolves over it, so adjacent photographs never jump during a replacement. */
+.memory-photo-frame { position: relative; width: 100%; overflow: hidden; background: #b6a09f; }
+.memory-photo-tile .memory-photo-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; animation: none; }
+.memory-photo-incoming { position: absolute; inset: 0; opacity: 0; background: #b6a09f; transition: opacity 2s cubic-bezier(.4,0,.2,1); }
+.memory-photo-incoming.is-blending { opacity: 1; }
+
+/* The couple sticker sits on the sign-in card's upper-right corner. */
+.memory-login .login-couple-sticker { position: absolute; left: auto; bottom: auto; right: -25px; top: -60px; width: 155px; margin: 0; transform: rotate(5deg); z-index: 3; }
+.memory-login .login-couple-sticker .couple-sticker-message { position: absolute; right: 152px; top: 45px; max-width: none; white-space: nowrap; font-size: 10px; padding: 8px 11px; margin: 0; border-radius: 14px 14px 4px 14px; }
+.memory-login .login-couple-sticker .couple-sticker-caption { display: none; }
+@media(max-width:760px) {
+  .memory-login .login-couple-sticker { position: absolute; width: 130px; right: -3px; top: -58px; }
+  .memory-login .login-couple-sticker .couple-sticker-message { right: 127px; top: 50px; font-size: 9px; }
+  .memory-login .welcome-main { gap: 65px; }
+}
+@media(prefers-reduced-motion:reduce) { .memory-photo-incoming { transition: none; } }

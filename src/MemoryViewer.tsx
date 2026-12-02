@@ -1,0 +1,31 @@
+import {VoicePlayer} from './VoiceNotes'
+import { CachedImage } from './CachedImage'
+import { useEffect, useRef } from 'react'
+import { ChevronLeft, ChevronRight, Download, Heart, Pause, Play, X } from 'lucide-react'
+import type { Photo } from './lib'
+import { provinceName } from './provinces'
+
+export function MemoryViewer({ photo, index, count, playing, mine, author, close, move, toggle, edit, download }: { photo: Photo; index: number; count: number; playing: boolean; mine: boolean; author: string; close: () => void; move: (n: number) => void; toggle: () => void; edit: () => void; download: () => void }) {
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const focused = document.activeElement as HTMLElement | null
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'; panel.current?.focus()
+    return () => { document.body.style.overflow = overflow; focused?.focus() }
+  }, [])
+  return <div className={'memory-viewer '+(playing?'is-playing':'')} ref={panel} role="dialog" aria-modal="true" aria-label="照片与那天的故事" tabIndex={-1} onKeyDown={e => {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1) }
+    if (e.key === 'ArrowRight') { e.preventDefault(); move(1) }
+    if (e.key === 'Escape') close()
+    if (e.key === 'Tab') {
+      const buttons = Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])
+      if (e.shiftKey && (document.activeElement === buttons[0] || document.activeElement === panel.current)) { e.preventDefault(); buttons.at(-1)?.focus() }
+      if (!e.shiftKey && document.activeElement === buttons.at(-1)) { e.preventDefault(); buttons[0]?.focus() }
+    }
+  }}>
+    <div className="viewer-toolbar"><span><Heart size={14}/> OUR LITTLE MEMORIES <small>{index+1} / {count}</small></span><div><button onClick={toggle} aria-label={playing?'暂停放映':'开始放映'}>{playing?<Pause size={19}/>:<Play size={19}/>}<span>{playing?'暂停':'放映'}</span></button><button aria-label="关闭照片" onClick={close}><X size={24}/></button></div></div>
+    <div className="viewer-spread"><div className="viewer-stage"><button className="viewer-prev" aria-label="上一张" disabled={count<2} onClick={() => move(-1)}><ChevronLeft/></button><figure key={photo.id}><CachedImage src={photo.url} alt={photo.caption || '我们的回忆'}/><figcaption>one little moment, forever ours.</figcaption></figure><button className="viewer-next" aria-label="下一张" disabled={count<2} onClick={() => move(1)}><ChevronRight/></button></div><aside className="viewer-paper" key={'story-'+photo.id}><span className="tape"/><span className="eyebrow">THAT DAY, WITH YOU</span><time>{photo.taken_on?.replaceAll('-',' / ') || '拍摄日期待补充'}</time><p className="viewer-province">{photo.province_code && provinceName(photo.province_code)}</p><h2>{/^([a-f0-9]{20,}|IMG[_\d])/i.test(photo.caption) ? '这一刻，刚好有你。' : photo.caption || '想记住的某一天'}</h2><VoicePlayer target={{photoId:photo.id}}/><div className="viewer-story"><p>{photo.story || '那一天的故事，还等着我们慢慢补上。'}</p></div><div className="viewer-sign"><Heart size={17}/><span>{author} 收藏的瞬间</span></div><div className="viewer-actions">{mine && <button onClick={edit}>编辑这段回忆</button>}<button onClick={download}><Download size={15}/> 原图</button></div><small className="viewer-upload">上传于 {new Date(photo.created_at).toLocaleString('zh-CN')}</small></aside></div>
+    <div className="viewer-bottom"><span>按左右方向键翻页 · Esc 返回</span><span>{playing?'正在缓缓翻阅我们的故事…':'有些瞬间，值得多停留一会儿。'}</span></div>
+  </div>
+}
+

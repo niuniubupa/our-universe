@@ -1,0 +1,5 @@
+地图边界数据来自阿里云 DataV.GeoAtlas：
+https://datav.aliyun.com/portal/school/atlas/area_selector
+下载地址：https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json
+获取日期：2026-12-02。
+保留原始边界数据（含省级地区及附属线状边界），仅在浏览器中投影和着色；不用私人照片制作地图素材。

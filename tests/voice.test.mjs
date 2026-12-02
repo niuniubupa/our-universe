@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {validVoice,voiceType,voiceObjectKey} from '../supabase/functions/_shared/voice.mjs';
+test('voice formats, size, duration and object paths are constrained',()=>{
+ assert.equal(validVoice('audio/webm;codecs=opus',100,.5),true);assert.equal(voiceType('audio/mp4; codec=abc'),'audio/mp4');
+ for(const args of [['video/webm',100,1],['audio/webm',0,1],['audio/ogg',8388609,1],['audio/mp4',100,181],['audio/mp4',100,NaN]])assert.equal(validVoice(...args),false);
+ assert.throws(()=>voiceObjectKey('../','abc'));assert.throws(()=>voiceObjectKey('00000000-0000-4000-8000-000000000001','../../x'));
+ assert.match(voiceObjectKey('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'),/^couple\/.*\/voice$/);
+});
+test('voice privacy follows the photo/diary; only verified server completion activates attachments',async()=>{
+ const db=new PGlite();const a='00000000-0000-4000-8000-000000000001',b='00000000-0000-4000-8000-000000000002';
+ const privateDiary='10000000-0000-4000-8000-000000000001',sharedDiary='10000000-0000-4000-8000-000000000002',photo='20000000-0000-4000-8000-000000000001';
+ const privateVoice='30000000-0000-4000-8000-000000000001',sharedVoice='30000000-0000-4000-8000-000000000002',photoVoice='30000000-0000-4000-8000-000000000003',replacement='30000000-0000-4000-8000-000000000004';
+ const as=async id=>db.exec(`reset role;set role authenticated;select set_config('request.jwt.claim.sub','${id}',false)`);
+ const denied=async(sql,pattern)=>{await db.exec('savepoint denied');await assert.rejects(db.exec(sql),pattern);await db.exec('rollback to savepoint denied')};
+ const complete=async(id,actor)=>{await db.exec(`reset role;set role service_role;select public.complete_voice_note('${id}','${actor}')`)};
+ try{
+  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;create publication supabase_realtime;`);
+  await db.exec(await readFile(new URL('../supabase/migrations/001_initial.sql',import.meta.url),'utf8'));
+  const migration=await readFile(new URL('../supabase/migrations/012_voice_notes.sql',import.meta.url),'utf8');await db.exec(migration);await db.exec(migration);
+  const trashMigration=await readFile(new URL('../supabase/migrations/013_shared_photo_trash.sql',import.meta.url),'utf8');await db.exec(trashMigration);await db.exec(trashMigration);
+  await db.exec(`insert into auth.users values('${a}'),('${b}');insert into public.members values('${a}',1,'A'),('${b}',2,'B');insert into public.entries(id,owner_id,kind,title,private)values('${privateDiary}','${a}','diary','Private',true),('${sharedDiary}','${a}','diary','Shared',false);insert into public.photos(id,owner_id,content_type,size,preview_size,ready)values('${photo}','${a}','image/jpeg',100,50,true);begin;`);
+  await as(a);
+  for(const [id,target,column]of[[privateVoice,privateDiary,'entry_id'],[sharedVoice,sharedDiary,'entry_id'],[photoVoice,photo,'photo_id']])await db.exec(`insert into public.voice_notes(id,owner_id,${column},content_type,size,duration)values('${id}','${a}','${target}','audio/webm',100,5)`);
+  await denied(`update public.voice_notes set ready=true where id='${privateVoice}'`,/permission denied/);
+  await denied(`select public.complete_voice_note('${privateVoice}','${a}')`,/permission denied/);
+  for(const id of[privateVoice,sharedVoice,photoVoice])await complete(id,a);
+  await as(b);
+  assert.deepEqual((await db.query('select id from public.voice_notes order by id')).rows.map(row=>row.id),[sharedVoice,photoVoice]);
+  await denied(`insert into public.voice_notes(id,owner_id,entry_id,content_type,size,duration)values('${replacement}','${b}','${privateDiary}','audio/webm',100,5)`,/row-level security/);
+  await denied(`insert into public.voice_notes(id,owner_id,entry_id,content_type,size,duration)values('${replacement}','${b}','${sharedDiary}','audio/webm',100,5)`,/row-level security/);
+  await denied(`select public.remove_voice_note(null,'${privateDiary}')`,/Target not editable/);
+  await db.exec(`insert into public.voice_notes(id,owner_id,photo_id,content_type,size,duration)values('${replacement}','${b}','${photo}','audio/webm',100,5)`);
+  await complete(replacement,b);await as(a);
+  assert.equal((await db.query(`select count(*)::int n from public.voice_notes where photo_id='${photo}' and ready`)).rows[0].n,1);
+  assert.equal((await db.query(`select id from public.voice_notes where photo_id='${photo}' and ready`)).rows[0].id,replacement);
+  await as(b);await db.exec(`select public.set_photo_archived('${photo}',true)`);
+  assert.equal((await db.query(`select count(*)::int n from public.voice_notes where photo_id='${photo}'`)).rows[0].n,0,'Archived photos hide attached voices');
+  await as(a);await db.exec(`select public.set_photo_archived('${photo}',false)`);
+  assert.equal((await db.query(`select count(*)::int n from public.voice_notes where photo_id='${photo}'`)).rows[0].n,1,'Partner archive and restore keeps the recording');
+  assert.equal((await db.query(`select owner_id from public.photos where id='${photo}'`)).rows[0].owner_id,a,'Shared trash cannot transfer ownership');
+  await db.exec(`select public.remove_voice_note('${photo}',null)`);assert.equal((await db.query(`select count(*)::int n from public.voice_notes where photo_id='${photo}'`)).rows[0].n,0);
+  await db.exec(`update public.entries set private=true where id='${sharedDiary}'`);await as(b);assert.equal((await db.query('select count(*)::int n from public.voice_notes')).rows[0].n,0);
+  await as('00000000-0000-4000-8000-000000000099');assert.equal((await db.query('select count(*)::int n from public.voice_notes')).rows[0].n,0);
+  await denied(`select public.set_photo_archived('${photo}',true)`,/Home membership required/);
+  await db.exec('reset role;set role anon');await denied('select * from public.voice_notes',/permission denied/);
+  await db.exec('rollback');
+ }finally{await db.close()}
+});
