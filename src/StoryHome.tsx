@@ -4,7 +4,6 @@ import type { Entry, Message, Photo } from './lib'
 import { daysBetween, today } from './lib'
 import { relationshipClock } from './photo-universe'
 import { HomeUniverse } from './HomeUniverse'
-import { HomeBackdrop } from './HomeBackdrop'
 import './home-info.css'
 
 type Props={
@@ -29,7 +28,7 @@ export function StoryHome(p:Props){
  const wishes=p.entries.filter(entry=>entry.kind==='wish' && !entry.done && !entry.private)
  const remaining=p.future?.event_date?Math.max(0,daysBetween(date,p.future.event_date)):null
  const otherWishes=wishes.filter(entry=>entry.id!==p.future?.id).slice(0,3)
- return <div className="photo-only-home home-with-info"><HomeBackdrop photos={p.photos}/><div className="home-info-layout">
+ return <div className="photo-only-home home-with-info"><div className="home-info-layout">
   <aside className="home-info-left" aria-label="我们的相爱时光">
    <TogetherCard names={p.names} startDate={p.startDate} settings={p.settings}/>
    <section className="home-little-records" aria-labelledby="home-records-title"><span className="home-info-kicker" id="home-records-title">一点一点，攒成我们的日常</span><div className="home-record-grid"><button onClick={p.openPhotos}><Camera size={16}/><strong>{p.photos.length}</strong><span>近期照片</span></button><button onClick={p.openDiary}><BookHeart size={16}/><strong>{sharedDiaries.length}</strong><span>共享日记</span></button><button onClick={p.openPlans}><Check size={16}/><strong>{completed.length}</strong><span>完成约定</span></button></div></section>

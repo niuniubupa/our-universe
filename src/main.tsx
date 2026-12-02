@@ -18,6 +18,7 @@ import { EmailSettings } from './EmailSettings'
 import { LoginPage } from './LoginPage'
 import './email-settings.css'
 import { StoryHome } from './StoryHome'
+import { HomeBackdrop } from './HomeBackdrop'
 import { DateAlbum } from './DateAlbum'
 import { MemoryViewer } from './MemoryViewer'
 import { BatchUploader } from './BatchUploader'
@@ -259,7 +260,8 @@ function App() {
 
   if (initializing) return <div className="loading"><Sparkles/><p>正在打开我们的小宇宙…</p></div>
   if (!session) return <><LoginPage onError={setError}/>{error && <div role="alert" className="toast">{error}<button aria-label="关闭提示" onClick={() => setError('')}><X size={16}/></button></div>}</>
-  return <div className="app-shell">
+  return <div className={'app-shell'+(allowed?' has-photo-backdrop':'')}>
+    {allowed && <HomeBackdrop photos={photos}/>}
     {allowed && <RomanceDecor page={tab} quiet={Boolean(photoEditor || editor || batchFiles.length || lightbox!==null)}/>}
     <aside className="sidebar">
       <a href="#" className="brand" onClick={e => { e.preventDefault(); setTab('home') }}><span className="brand-symbol"><Sparkles size={23}/></span><span>{title}<small>OUR LITTLE UNIVERSE</small></span></a>
