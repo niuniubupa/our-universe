@@ -36,7 +36,7 @@ export function MemoryLayouts({mode,photos,compact,scale,paused,renderPhoto}:Pro
  return <div ref={root} className={'memory-layout memory-'+mode+(paused?' memory-motion-paused':'')} style={{'--world-scale':scale} as CSSProperties}>
   <div className="memory-layout-plane">{photos.map((photo,index)=>{
    const p=mode==='collage'?collageSlot(index,compact):journeyPosition(index,phase.current+(offsets.current.get(index)||0),compact)
-   const style:CSSProperties={width:p.width,height:p.height,left:-p.width/2,top:-p.height/2,transform:mode==='collage'?`translate3d(${p.x}px,${p.y}px,0) rotate(${p.tilt}deg)`:universeTransform(p as ReturnType<typeof journeyPosition>),opacity:'opacity' in p?p.opacity:1,pointerEvents:'opacity' in p&&p.opacity<=.08?'none':'auto','--memory-index':index} as CSSProperties
+   const style:CSSProperties={width:p.width,height:p.height,left:-p.width/2,top:-p.height/2,transform:mode==='collage'?`translate3d(${p.x}px,${p.y}px,0) rotate(${p.tilt}deg)`:universeTransform(p as ReturnType<typeof journeyPosition>),opacity:'opacity' in p?p.opacity:1,pointerEvents:'opacity' in p&&Number(p.opacity)<=.08?'none':'auto','--memory-index':index} as CSSProperties
    return renderPhoto(photo,index,style)
   })}</div>
  </div>
