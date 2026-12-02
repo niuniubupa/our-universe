@@ -63,6 +63,9 @@ export function HomeUniverse(p:Props){
  const [hovering,setHovering]=useState(false)
  const [keyboardFocus,setKeyboardFocus]=useState(false)
  const [scale,setScale]=useState(1)
+ const [compact,setCompact]=useState(()=>window.matchMedia('(max-width:680px)').matches)
+ const cardCount=compact?24:UNIVERSE_COUNT
+ useEffect(()=>{const query=window.matchMedia('(max-width:680px)');const change=()=>setCompact(query.matches);query.addEventListener('change',change);return()=>query.removeEventListener('change',change)},[])
  const [selected,setSelected]=useState(0)
  const [wallIds,setWallIds]=useState<string[]>([])
  const pathPhase=useRef({heart:0,ring:0})
@@ -98,19 +101,19 @@ export function HomeUniverse(p:Props){
     pathPhase.current[formation]=(pathPhase.current[formation]+elapsed/duration)%1
     for(const card of cards){
      const index=Number(card.dataset.universeIndex)
-     card.style.transform=universeTransform(universePosition(formation,index,UNIVERSE_COUNT,pathPhase.current[formation]))
+     card.style.transform=universeTransform(universePosition(formation,index,cardCount,pathPhase.current[formation],compact))
     }
    }
    frame=requestAnimationFrame(animate)
   }
   frame=requestAnimationFrame(animate)
   return()=>cancelAnimationFrame(frame)
- },[mode,pathFlowing,paused,keyboardFocus,photoKey])
+ },[mode,pathFlowing,paused,keyboardFocus,photoKey,compact,cardCount])
  useEffect(()=>{
-  setWallIds(previous=>Array.from({length:ordered.length?UNIVERSE_COUNT:0},(_,i)=>{
+  setWallIds(previous=>Array.from({length:ordered.length?cardCount:0},(_,i)=>{
    return p.photos.some(photo=>photo.id===previous[i])?previous[i]:ordered[i%ordered.length].id
   }))
- },[photoKey])
+ },[photoKey,cardCount])
  useEffect(()=>{
   if(mode!=='wall' || paused || keyboardFocus || p.photos.length<2)return
   let alive=true
@@ -134,9 +137,9 @@ export function HomeUniverse(p:Props){
     schedule(index)
    },delay)
   }
-  shuffled(Array.from({length:UNIVERSE_COUNT},(_,i)=>i)).forEach((index,order)=>schedule(index,1200+order*60+Math.random()*300))
+  shuffled(Array.from({length:cardCount},(_,i)=>i)).forEach((index,order)=>schedule(index,1200+order*60+Math.random()*300))
   return()=>{alive=false;timers.forEach(clearTimeout);preloads.forEach(image=>{image.onload=null})}
- },[mode,paused,keyboardFocus,p.photos])
+ },[mode,paused,keyboardFocus,p.photos,cardCount])
  useEffect(()=>{
   const index=p.photos.findIndex(photo=>photo.id===p.cover?.id)
   if(index>=0)setSelected(index)
@@ -160,10 +163,10 @@ export function HomeUniverse(p:Props){
  useEffect(()=>{
   const element=scene.current
   if(!element)return
-  const resize=()=>setScale(Math.min(element.clientWidth/960,element.clientHeight/620,2.2))
+  const resize=()=>setScale(Math.min(element.clientWidth/(compact?600:960),(element.clientHeight-(compact?44:0))/(compact?660:620),2.2))
   const observer=new ResizeObserver(resize);observer.observe(element);resize()
   return()=>observer.disconnect()
- },[])
+ },[compact])
  function move(direction:number){setMode(modes[(currentMode+direction+modes.length)%modes.length].id)}
  return <section className={'home-universe mode-'+mode+(paused?' universe-paused':'')+(pathFlowing?' is-path-flowing':'')} style={{'--world-scale':scale} as CSSProperties} aria-label="我们的立体照片">
   <div className="universe-scene" ref={scene} tabIndex={0} aria-label={`${modes[currentMode].label}，方向键切换造型，空格键${paused?'继续':'暂停'}动画`} onPointerMove={event=>{
@@ -181,9 +184,9 @@ export function HomeUniverse(p:Props){
    if(event.key==='ArrowLeft'){event.preventDefault();move(-1)}
    if(event.key===' '){event.preventDefault();setPaused(value=>!value)}
   }}>
-   {ordered.length ? <div className="universe-world" style={{'--world-scale':scale} as CSSProperties}><div className="universe-orbit">{Array.from({length:UNIVERSE_COUNT},(_,i)=>{
+   {ordered.length ? <div className="universe-world" style={{'--world-scale':scale} as CSSProperties}><div className="universe-orbit">{Array.from({length:cardCount},(_,i)=>{
     const photo=(mode==='wall'?p.photos.find(photo=>photo.id===wallIds[i]):undefined) || ordered[i%ordered.length]
-    const position=universePosition(mode,i,UNIVERSE_COUNT,featuredMode?pathPhase.current[mode as 'heart' | 'ring']:0)
+    const position=universePosition(mode,i,cardCount,featuredMode?pathPhase.current[mode as 'heart' | 'ring']:0,compact)
     return <WallPhotoCard key={i} photo={photo} index={i} tabIndex={i<ordered.length?0:-1} featured={featuredMode} pick={shown=>{const originalIndex=p.photos.findIndex(item=>item.id===shown.id);if(originalIndex>=0){if(featuredMode)setSelected(originalIndex);else p.openPhoto(originalIndex)}}} style={{transform:universeTransform(position),transitionDelay:(i%7)*35+'ms'}}/>
    })}</div></div> : <button className="universe-empty" onClick={p.upload} disabled={p.busy}><Camera size={40}/><span>上传照片，放进我们的回忆</span></button>}
    {focus && featuredMode && <FeaturedPhoto photo={focus} open={id=>{const index=p.photos.findIndex(photo=>photo.id===id);if(index>=0)p.openPhoto(index)}}/>}

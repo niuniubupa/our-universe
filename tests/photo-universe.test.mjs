@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { universePosition, relationshipClock, UNIVERSE_COUNT } from '../src/photo-universe.ts';
 
+test('phone formations use 24 larger cards with a four-column wall and bounded contours',()=>{
+ for(const mode of ['heart','wall','sphere','ring'])for(const phase of [0,.25,.5]){
+  const points=Array.from({length:24},(_,index)=>universePosition(mode,index,24,phase,true));
+  for(const point of points){assert.ok(Object.values(point).every(Number.isFinite));assert.ok(Math.abs(point.x)<=270);assert.ok(Math.abs(point.y)<=270)}
+  if(mode==='wall'){assert.equal(new Set(points.map(point=>point.x)).size,4);assert.equal(new Set(points.map(point=>point.y)).size,6)}
+ }
+});
+
 test('all four formations keep every card finite and inside the scaled scene',()=>{
  for(const mode of ['heart','wall','sphere','ring']){
   const positions=Array.from({length:UNIVERSE_COUNT},(_,i)=>universePosition(mode,i));

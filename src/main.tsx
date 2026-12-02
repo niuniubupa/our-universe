@@ -23,6 +23,7 @@ import { MemoryViewer } from './MemoryViewer'
 import { BatchUploader } from './BatchUploader'
 import { ProvinceSelect } from './ProvinceSelect'
 import { FootprintMap } from './FootprintMap'
+import './home-mobile.css'
 
 type Tab = 'home' | 'photos' | 'map' | 'diary' | 'chat' | 'plans' | 'settings'
 const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
