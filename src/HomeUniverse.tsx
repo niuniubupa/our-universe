@@ -5,9 +5,11 @@ import type { Photo } from './lib'
 import { shuffled } from './random-photos'
 import { universePosition, universeTransform, UNIVERSE_COUNT, type UniverseMode } from './photo-universe'
 import './home-universe.css'
+import { MemoryLayouts } from './MemoryLayouts'
 
 type Props={photos:Photo[];cover?:Photo;busy:boolean;openPhoto:(index:number)=>void;upload:()=>void}
-const modes:Array<{id:UniverseMode;label:string}>=[{id:'heart',label:'照片爱心'},{id:'wall',label:'回忆照片墙'},{id:'sphere',label:'回忆星球'},{id:'ring',label:'双环回忆'}]
+type DisplayMode=UniverseMode|'collage'|'journey'
+const modes:Array<{id:DisplayMode;label:string}>=[{id:'heart',label:'照片爱心'},{id:'wall',label:'回忆照片墙'},{id:'sphere',label:'回忆星球'},{id:'ring',label:'双环回忆'},{id:'collage',label:'回忆拼贴'},{id:'journey',label:'时光穿梭'}]
 
 function WallPhotoCard({photo,index,featured,style,pick,tabIndex}:{photo:Photo;index:number;featured:boolean;style:CSSProperties;pick:(photo:Photo)=>void;tabIndex:number}){
  const [current,setCurrent]=useState(photo)
@@ -58,20 +60,20 @@ function FeaturedPhoto({photo,open}:{photo:Photo;open:(id:string)=>void}){
 }
 export function HomeUniverse(p:Props){
  const scene=useRef<HTMLDivElement>(null)
- const [mode,setMode]=useState<UniverseMode>('heart')
+ const [mode,setMode]=useState<DisplayMode>('heart')
  const [paused,setPaused]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches)
  const [hovering,setHovering]=useState(false)
  const [keyboardFocus,setKeyboardFocus]=useState(false)
  const [scale,setScale]=useState(1)
  const [compact,setCompact]=useState(()=>window.matchMedia('(max-width:680px)').matches)
- const cardCount=compact?24:UNIVERSE_COUNT
+ const cardCount=mode==='collage'?(compact?10:16):mode==='journey'?(compact?24:48):compact?24:UNIVERSE_COUNT
  useEffect(()=>{const query=window.matchMedia('(max-width:680px)');const change=()=>setCompact(query.matches);query.addEventListener('change',change);return()=>query.removeEventListener('change',change)},[])
  const [selected,setSelected]=useState(0)
  const [wallIds,setWallIds]=useState<string[]>([])
  const pathPhase=useRef({heart:0,ring:0})
  const holdingPhoto=useRef(false)
- const lastFormation=useRef<UniverseMode>('heart')
- const [flowingMode,setFlowingMode]=useState<UniverseMode | null>('heart')
+ const lastFormation=useRef<DisplayMode>('heart')
+ const [flowingMode,setFlowingMode]=useState<DisplayMode | null>('heart')
  const photoKey=p.photos.map(photo=>photo.id).join(',')
  const orderedIds=useMemo(()=>shuffled(p.photos).map(photo=>photo.id),[photoKey])
  const ordered=orderedIds.map(id=>p.photos.find(photo=>photo.id===id)).filter((photo):photo is Photo=>Boolean(photo))
@@ -115,7 +117,7 @@ export function HomeUniverse(p:Props){
   }))
  },[photoKey,cardCount])
  useEffect(()=>{
-  if(mode!=='wall' || paused || keyboardFocus || p.photos.length<2)return
+  if((mode!=='wall' && mode!=='collage') || paused || keyboardFocus || p.photos.length<2)return
   let alive=true
   const ready=new Set<string>()
   const preloads=p.photos.map(photo=>{
@@ -175,8 +177,12 @@ export function HomeUniverse(p:Props){
    const rect=event.currentTarget.getBoundingClientRect()
    const x=Math.abs(event.clientX-(rect.left+rect.width*.5))
    const y=Math.abs(event.clientY-(rect.top+rect.height*.48))
+   if(mode==='journey'){
+    event.currentTarget.style.setProperty('--memory-look-x',`${(event.clientX-rect.left-rect.width/2)/Math.max(1,rect.width)*7}deg`)
+    event.currentTarget.style.setProperty('--memory-look-y',`${-(event.clientY-rect.top-rect.height/2)/Math.max(1,rect.height)*5}deg`)
+   }
    setHovering(x<Math.min(rect.width*.46,scale*440) && y<Math.min(rect.height*.43,scale*280))
-  }} onPointerLeave={()=>{holdingPhoto.current=false;setHovering(false)}} onPointerCancel={()=>{holdingPhoto.current=false;setHovering(false)}} onFocusCapture={event=>setKeyboardFocus(event.target.matches(':focus-visible'))} onBlurCapture={event=>{
+  }} onPointerLeave={event=>{holdingPhoto.current=false;setHovering(false);event.currentTarget.style.setProperty('--memory-look-x','0deg');event.currentTarget.style.setProperty('--memory-look-y','0deg')}} onPointerCancel={()=>{holdingPhoto.current=false;setHovering(false)}} onFocusCapture={event=>setKeyboardFocus(event.target.matches(':focus-visible'))} onBlurCapture={event=>{
    if(!event.currentTarget.contains(event.relatedTarget))setKeyboardFocus(false)
   }} onKeyDown={event=>{
    if(event.target!==event.currentTarget)return
@@ -184,9 +190,10 @@ export function HomeUniverse(p:Props){
    if(event.key==='ArrowLeft'){event.preventDefault();move(-1)}
    if(event.key===' '){event.preventDefault();setPaused(value=>!value)}
   }}>
-   {ordered.length ? <div className="universe-world" style={{'--world-scale':scale} as CSSProperties}><div className="universe-orbit">{Array.from({length:cardCount},(_,i)=>{
+   {ordered.length && (mode==='collage'||mode==='journey')?<MemoryLayouts mode={mode} compact={compact} scale={scale} paused={paused||keyboardFocus} photos={Array.from({length:cardCount},(_,i)=>(mode==='collage'?p.photos.find(photo=>photo.id===wallIds[i]):undefined)||ordered[i%ordered.length])} renderPhoto={(photo,index,style)=><WallPhotoCard key={index} photo={photo} index={index} tabIndex={index<ordered.length?0:-1} featured={false} pick={shown=>{const i=p.photos.findIndex(item=>item.id===shown.id);if(i>=0)p.openPhoto(i)}} style={style}/>}/>:
+    ordered.length ? <div className="universe-world" style={{'--world-scale':scale} as CSSProperties}><div className="universe-orbit">{Array.from({length:cardCount},(_,i)=>{
     const photo=(mode==='wall'?p.photos.find(photo=>photo.id===wallIds[i]):undefined) || ordered[i%ordered.length]
-    const position=universePosition(mode,i,cardCount,featuredMode?pathPhase.current[mode as 'heart' | 'ring']:0,compact)
+    const position=universePosition(mode as UniverseMode,i,cardCount,featuredMode?pathPhase.current[mode as 'heart' | 'ring']:0,compact)
     return <WallPhotoCard key={i} photo={photo} index={i} tabIndex={i<ordered.length?0:-1} featured={featuredMode} pick={shown=>{const originalIndex=p.photos.findIndex(item=>item.id===shown.id);if(originalIndex>=0){if(featuredMode)setSelected(originalIndex);else p.openPhoto(originalIndex)}}} style={{transform:universeTransform(position),transitionDelay:(i%7)*35+'ms'}}/>
    })}</div></div> : <button className="universe-empty" onClick={p.upload} disabled={p.busy}><Camera size={40}/><span>上传照片，放进我们的回忆</span></button>}
    {focus && featuredMode && <FeaturedPhoto photo={focus} open={id=>{const index=p.photos.findIndex(photo=>photo.id===id);if(index>=0)p.openPhoto(index)}}/>}
