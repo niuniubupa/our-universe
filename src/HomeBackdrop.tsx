@@ -49,7 +49,7 @@ export function HomeBackdrop({photos}:{photos:Photo[]}){
   return rememberedPool
  },[key])
  const pool=useMemo(()=>poolIds.map(id=>photos.find(photo=>photo.id===id)!).filter(Boolean),[poolIds,photos])
- const count=Math.min(compact?2:5,pool.length)
+ const count=Math.min(compact?4:5,pool.length)
  const groups=useMemo(()=>Array.from({length:count},(_,index)=>pool.filter((_,i)=>i%count===index)),[pool,count])
  useEffect(()=>{
   const small=window.matchMedia('(max-width:680px)'),reduce=window.matchMedia('(prefers-reduced-motion:reduce)')

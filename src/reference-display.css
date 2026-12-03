@@ -1,0 +1,18 @@
+.reference-display{position:absolute;left:50%;top:47%;width:1000px;height:600px;transform:translate(-50%,-50%) scale(var(--world-scale));}
+.reference-photo-plane{position:absolute;left:50%;top:50%;width:0;height:0;perspective:1000px;}
+.home-info-stage .reference-display .universe-photo{padding:0;background:transparent;border:0;border-radius:3px;box-shadow:none;transition:filter .2s;will-change:transform;}
+.home-info-stage .reference-display .universe-photo:hover{box-shadow:none;filter:brightness(1.08);}
+.home-info-stage .reference-display .universe-photo:focus-visible{outline:2px solid #a47b65;outline-offset:3px;}
+.reference-display .universe-tile-frame{border-radius:3px;}
+.reference-display .universe-photo img{object-fit:contain;}
+.home-info-stage .reference-cluster .universe-photo[data-universe-index='0']{filter:drop-shadow(0 8px 18px #40312c38);}
+.reference-wall .universe-tile-frame>img{animation:none;}
+.home-info-stage .reference-wall .universe-tile-frame{isolation:isolate;}
+.home-info-stage .reference-wall .universe-tile-frame>img.collage-photo-ambient{object-fit:cover;filter:blur(10px);scale:1.15;opacity:.7;z-index:-1;}
+.reference-sparks{position:absolute;left:50%;top:50%;width:0;height:0;opacity:.12;transition:opacity .3s;pointer-events:none;}
+.reference-sparks i{position:absolute;width:3px;height:3px;border-radius:50%;background:#b69a7b;box-shadow:0 0 5px #fff2c7;animation:reference-spark-drift 2.2s ease-out infinite;animation-delay:var(--spark-delay);}
+.reference-display[data-morphing=true] .reference-sparks{opacity:1;}
+.reference-paused .reference-sparks i{animation-play-state:paused;}
+@keyframes reference-spark-drift{0%{transform:rotate(var(--spark-angle)) translateX(15px);opacity:0;}20%{opacity:.8;}100%{transform:rotate(var(--spark-angle)) translateX(var(--spark-distance));opacity:0;}}
+@media(max-width:680px){.reference-display{top:45%;}.reference-sparks i{width:2px;height:2px;}}
+@media(prefers-reduced-motion:reduce){.reference-display *{animation:none!important;transition:none!important;will-change:auto!important;}}

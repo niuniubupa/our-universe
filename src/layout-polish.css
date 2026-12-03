@@ -1,0 +1,152 @@
+/* One shared frame and a restrained heading replace the full-bleed billboard. */
+.content.page-home:has(.photo-only-home){max-width:1900px;padding:24px 28px 36px;margin-inline:auto;}
+.home-with-info .home-brand-banner{display:flex;justify-content:space-between;align-items:center;gap:24px;margin:0 0 24px;padding:0 4px 20px;background:none;border:0;border-bottom:1px solid var(--border);border-radius:0;box-shadow:none;}
+.home-with-info .home-brand-title{padding:0;background:none;}
+.home-with-info .home-brand-title>span{font-size:9px;letter-spacing:.16em;}
+.home-with-info .home-brand-title h1{font-size:30px;line-height:1.4;margin:8px 0 0;letter-spacing:-.025em;}
+.home-with-info .home-brand-stamp{padding:0;gap:12px;background:none;border:0;flex-shrink:0;}
+.home-with-info .home-brand-stamp:after{display:none;}
+.home-with-info .home-brand-flower{font-size:38px;}
+.home-with-info .home-brand-stamp p{font-size:9px;line-height:1.8;}
+.home-with-info .home-brand-stamp strong{font-size:12px;}
+.home-with-info .home-info-layout{max-width:none;padding:0;grid-template-columns:250px minmax(0,1fr) 270px;gap:20px;align-items:stretch;}
+.home-with-info .home-info-left{display:flex;flex-direction:column;padding:25px 22px;border:0;border-radius:26px;box-shadow:none;}
+.home-with-info .home-record-actions{margin-top:auto;padding-top:14px;}
+.home-with-info .home-info-stage{border:0;border-radius:30px;box-shadow:none;}
+.home-with-info .home-info-stage .universe-scene{height:clamp(590px,74dvh,790px);min-height:0;}
+.home-with-info .home-info-right{gap:0;padding:24px 22px;background:var(--surface-blue);border:0;border-radius:26px;box-shadow:none;}
+.home-with-info .home-info-right>section{padding:0;margin:0;background:none;border:0;border-radius:0;box-shadow:none;}
+.home-with-info .home-info-right>section+section{padding-top:22px;margin-top:22px;border-top:1px solid var(--border);}
+.home-with-info .home-next-ticket h3{margin:14px 0 10px;font-size:18px;}
+.home-with-info .home-expect-count>strong{font-size:58px;}
+.home-with-info .home-side-note>p{font-size:14px;}
+
+/* An album day is one soft surface; the photographs share a straight baseline. */
+.page-photos .album-page-header{border:0;border-radius:24px;margin-bottom:24px;padding:20px 24px;min-height:164px;align-content:center;}
+.page-photos .album-page-header h1{margin:0;}
+.has-photo-backdrop .page-photos .dated-album{padding:0;background:none;border:0;border-radius:0;box-shadow:none;}
+.page-photos .album-day{padding:24px;margin:0 0 26px;background:var(--stage);border:0;border-radius:26px;}
+.page-photos .album-day:before{display:none;}
+.page-photos .album-day-heading{gap:15px;margin:0 0 22px;padding-bottom:18px;border-bottom:1px solid var(--border);}
+.page-photos .album-day .day-stamp{width:57px;min-height:61px;border:0;border-radius:15px;transform:none;box-shadow:none;}
+.page-photos .day-stamp strong{font-size:28px;}
+.page-photos .album-day-heading h2{font-size:21px;line-height:1.4;margin:5px 0 0;}
+.page-photos .album-day-heading .eyebrow{font-size:8px;letter-spacing:.12em;}
+.page-photos .album-day .gallery.polaroid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;padding:0;align-items:stretch;}
+.page-photos .gallery.polaroid .photo-card{display:flex;flex-direction:column;min-width:0;padding:10px 10px 15px;margin:0!important;transform:none!important;border:0;border-radius:19px;box-shadow:none;}
+.page-photos .gallery.polaroid .photo-card:before{display:none;}
+.page-photos .gallery.polaroid .photo-card:hover{transform:translateY(-3px)!important;}
+.page-photos .gallery.polaroid .photo-open{display:block;padding:0;text-align:left;border-radius:12px;}
+.page-photos .gallery.polaroid .photo-card img{display:block;width:100%;aspect-ratio:4/5;object-fit:contain;border-radius:12px;background:var(--photo-paper);}
+.page-photos .gallery.polaroid .photo-card strong{font-size:15px;margin:14px 6px 6px;line-height:1.6;}
+.page-photos .gallery.polaroid .photo-card small{margin:0 6px;line-height:1.7;}
+.page-photos .album-story{margin:12px 6px;font-size:13px;line-height:1.9;}
+.page-photos .photo-card-actions{margin-top:auto;padding:12px 4px 0;gap:7px;border-top:0;}
+.page-photos .voice-player{margin:12px 4px;}
+
+/* Open page headings share the canvas instead of forming a second banner. */
+.page-photos .album-page-header{background:color-mix(in srgb,var(--photo-paper) 80%,var(--candy));border:0;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent);border-radius:24px;padding-inline:24px;}
+.page-map .footprint-heading{max-width:1440px;margin:0 auto 18px;background:color-mix(in srgb,var(--surface-lime) 75%,var(--stage));border:0;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent);border-radius:24px;padding:16px 22px;}
+.page-map .footprint-heading>.eyebrow{display:none;}
+.page-map .footprint-heading h1{grid-row:1;font-size:28px;}
+.page-map .footprint-heading>p:not(.footprint-hint){grid-row:2;}
+.page-map .footprint-summary{grid-row:1/3;}
+.page-map .footprint-heading>.footprint-hint{grid-row:3;border:0;padding-top:4px;margin:0;color:var(--muted);}
+.app-shell:has(.page-photos) .topbar,.app-shell:has(.page-map) .topbar{background:none;border:0;}
+.page-photos .album-page-header .toolbar-actions{gap:10px;}
+.page-photos .album-page-header .button.secondary{background:color-mix(in srgb,var(--surface-lime) 65%,transparent);}
+
+/* Give wide screens useful content width, while retaining readable text columns. */
+.content.page-photos{max-width:1560px;padding-inline:28px;}
+.content.page-map{max-width:1760px;padding-inline:28px;}
+.page-map .footprint-map-panel{max-width:1440px;}
+.content.page-diary,.content.page-plans{max-width:1400px;padding:24px 28px 40px;}
+.page-diary>.page-heading,.page-plans>.page-heading{padding:21px 26px;border:0;border-radius:24px;box-shadow:none;margin-bottom:18px;}
+.page-diary>.page-heading h1,.page-plans>.page-heading h1{font-size:28px;margin-bottom:8px;}
+.page-diary>.page-heading .eyebrow,.page-plans>.page-heading .eyebrow{margin-bottom:7px;font-size:8px;}
+.page-diary .toolbar{margin:0 0 22px;padding:12px 18px;border:0;border-radius:18px;}
+.page-diary .diary-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin:0;align-items:stretch;}
+.page-diary .diary-preview{padding:28px;margin:0;min-width:0;border:0;border-radius:24px;box-shadow:none;display:flex;flex-direction:column;}
+.page-diary .diary-preview h3{font-size:23px;line-height:1.6;margin:14px 0;overflow-wrap:anywhere;}
+.page-diary .diary-preview p{font-size:14px;line-height:2;}
+.page-diary .diary-preview .text-button{align-self:flex-start;}
+.page-plans .unified-plans{border:0;border-radius:24px;box-shadow:none;padding:26px;}
+.page-plans .unified-plans>.section-heading{margin:-26px -26px 0;padding:19px 26px;border-radius:24px 24px 0 0;}
+.page-plans .plan-row{padding:22px 0;gap:20px;}
+.page-plans .plan-open strong{font-size:19px;}
+.page-plans .plan-open p{max-width:78ch;}
+.content.page-chat{max-width:1200px;padding:24px 28px 40px;}
+.page-chat .chat-panel{padding:26px;border:0;border-radius:26px;}
+.page-chat .chat-messages{min-height:420px;height:clamp(420px,58dvh,650px);padding:10px 6px;}
+.page-chat .chat-compose{padding-top:18px;}
+.content.page-settings{max-width:1180px;padding:24px 28px 40px;}
+.page-settings>.panel{padding:28px;border:0;border-radius:25px;margin-bottom:22px;}
+.page-settings .settings-panel form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;align-items:start;}
+.page-settings .settings-panel form>label{margin:12px 0;min-width:0;}
+.page-settings .settings-panel form>label:nth-child(2){grid-column:1/-1;}
+.page-settings .settings-panel form>.button{justify-self:start;grid-column:1/-1;margin-top:8px;}
+.page-settings .email-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;}
+.page-settings .email-settings>h2,.page-settings .email-settings>p,.page-settings .email-settings-actions{grid-column:1/-1;margin:0;}
+.page-settings .email-option{padding:18px 15px;margin:0;border:1px solid var(--border);border-radius:16px;min-width:0;}
+.page-settings .email-option small{line-height:1.9;}
+.page-settings .email-settings-actions{margin-top:4px;}
+.page-chat>.page-heading,.page-settings>.page-heading{border:0;border-radius:24px;}
+@media(max-width:1200px){
+ .home-with-info .home-info-layout{grid-template-columns:200px minmax(0,1fr) 220px;gap:16px;}
+ .home-with-info .home-info-left,.home-with-info .home-info-right{padding:22px 17px;}
+}
+@media(max-width:1050px){
+ .home-with-info .home-info-layout{grid-template-columns:1fr 1fr;gap:18px;}
+ .home-with-info .home-info-stage{grid-column:1/-1;grid-row:1;}
+ .home-with-info .home-info-stage .universe-scene{height:560px;}
+ .page-photos .album-day .gallery.polaroid{grid-template-columns:repeat(2,minmax(0,1fr));}
+ .page-settings .email-settings{grid-template-columns:1fr;gap:13px;}
+ .page-settings .email-option{padding:15px;}
+}
+@media(max-width:1000px){.page-photos .album-page-header{min-height:210px;}}
+@media(max-width:680px){
+ .content.page-photos,.content.page-map,.content.page-diary,.content.page-plans,.content.page-chat,.content.page-settings{padding:16px 14px 90px;}
+ .content.page-home:has(.photo-only-home){padding:17px 16px 90px;}
+ .home-with-info .home-brand-banner{padding:0 1px 15px;margin-bottom:18px;gap:10px;}
+ .home-with-info .home-brand-title h1{font-size:23px;max-width:270px;margin-top:6px;}
+ .home-with-info .home-brand-title>span{font-size:7px;letter-spacing:.1em;}
+ .home-with-info .home-brand-stamp{display:none;}
+ .home-with-info .home-info-layout{grid-template-columns:1fr;gap:16px;}
+ .home-with-info .home-info-left{display:contents;}
+ .home-with-info .home-info-stage{grid-column:1;grid-row:2;border-radius:24px;}
+ .home-with-info .home-info-stage .universe-scene{height:clamp(340px,105vw,460px);}
+ .home-with-info .home-together{border:0;border-radius:24px;box-shadow:none;}
+ .home-with-info .home-record-actions{margin:0;padding:0;}
+ .home-with-info .home-info-right{padding:22px;border-radius:24px;}
+ .page-photos .album-page-header{padding:18px;border-radius:22px;margin-bottom:18px;min-height:240px;}
+ .page-photos .album-day{padding:17px 13px;margin-bottom:18px;border-radius:23px;}
+ .page-photos .album-day-heading{gap:10px;padding-bottom:14px;margin-bottom:16px;}
+ .page-photos .album-day-heading h2{font-size:16px;}
+ .page-photos .album-day .day-stamp{width:45px;min-height:54px;border-radius:12px;}
+ .page-photos .day-photo-count{margin:0 0 0 auto;width:auto;font-size:10px;}
+ .page-photos .album-day .gallery.polaroid{gap:13px!important;}
+ .page-photos .gallery.polaroid .photo-card{padding:7px 7px 12px;border-radius:15px;}
+ .page-photos .gallery.polaroid .photo-card img{border-radius:9px;}
+ .page-photos .gallery.polaroid .photo-card strong{font-size:12px;margin:10px 2px 5px;}
+ .page-photos .gallery.polaroid .photo-card small{font-size:10px;margin-inline:2px;}
+ .page-photos .album-story{font-size:11px;margin:10px 2px;}
+ .page-diary .diary-list{grid-template-columns:1fr;gap:16px;}
+ .page-diary .diary-preview{padding:22px;border-radius:22px;}
+ .page-diary .diary-preview h3{font-size:20px;}
+ .page-diary>.page-heading,.page-plans>.page-heading{padding:20px;border-radius:22px;}
+ .page-diary>.page-heading h1,.page-plans>.page-heading h1{font-size:24px;}
+ .page-plans .unified-plans{padding:20px;}
+ .page-plans .unified-plans>.section-heading{margin:-20px -20px 0;padding:17px 20px;}
+ .page-plans .plan-row{gap:10px;padding:20px 0;}
+ .page-plans .plan-open strong{font-size:17px;}
+ .page-chat .chat-panel{padding:17px;border-radius:23px;}
+ .page-chat .chat-messages{min-height:330px;height:53dvh;}
+ .page-settings>.panel{padding:21px;border-radius:23px;}
+ .page-settings .settings-panel form{grid-template-columns:1fr;gap:0;}
+ .page-settings .settings-panel form>label{grid-column:1;}
+ .page-photos .album-page-header{border:0;border-radius:22px;}
+ .page-map .footprint-heading{padding:16px;margin-bottom:12px;border-radius:22px;}
+ .page-map .footprint-heading h1{font-size:24px;}
+ .page-map .footprint-summary{grid-row:3;}
+ .page-map .footprint-heading>.footprint-hint{grid-row:4;padding-top:4px;}
+}

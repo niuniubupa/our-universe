@@ -30,3 +30,14 @@ export function theatreFrame(elapsedSeconds:number){
  if(t<22)return 6
  return 7
 }
+
+// Keep delivered decorations in the receiving lane, with space around both people.
+export function separatedDecorPoint(width:number,height:number,item:{x:number;y:number;width:number;height:number},side:'left'|'right',people:Array<{x:number;y:number;width:number;height:number}>):DecorPoint{
+ const maxX=Math.max(0,width-item.width),maxY=Math.max(0,height-item.height)
+ const x=side==='left'?Math.min(16,maxX):Math.max(0,maxX-16)
+ const gap=(p:DecorPoint)=>Math.min(...people.map(person=>Math.hypot(Math.max(0,person.x-p.x-item.width,p.x-person.x-person.width),Math.max(0,person.y-p.y-item.height,p.y-person.y-person.height))))
+ const candidates=Array.from({length:41},(_,i)=>({x,y:maxY*i/40}))
+ const clear=candidates.filter(p=>gap(p)>=90)
+ if(clear.length)return clear.sort((a,b)=>Math.hypot(a.x-item.x,a.y-item.y)-Math.hypot(b.x-item.x,b.y-item.y))[0]
+ return candidates.sort((a,b)=>gap(b)-gap(a))[0]
+}

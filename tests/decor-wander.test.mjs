@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {decorSide,initialDecorPoints,nextDecorPoint,theatreFrame} from '../src/decor-wander.ts';
+import {decorSide,initialDecorPoints,nextDecorPoint,theatreFrame,separatedDecorPoint} from '../src/decor-wander.ts';
 
 test('boy stays left and girl right regardless of ordering; six actors start three per side on phones too',()=>{
  assert.equal(decorSide('boy',1),'left');assert.equal(decorSide('girl',0),'right');
@@ -33,4 +33,18 @@ test('roaming decorations stay in bounds and near page margins across screen siz
 test('couple story progresses from raised hand through sulking and apology to reconciliation, then rests',()=>{
  assert.deepEqual([0,2.1,5,9,12,16,20,24].map(theatreFrame),[0,2,2,3,4,5,6,7]);
  assert.equal(theatreFrame(37),7);assert.equal(theatreFrame(38),0);
+});
+
+test('delivered items disperse away from people without crossing back to their original side',()=>{
+ for(const width of [390,1366])for(const side of ['left','right'])for(const size of [42,74,124]){
+  const height=800,people=[{x:0,y:300,width:64,height:96},{x:width-64,y:300,width:64,height:96}];
+  const item={x:side==='left'?10:width-size-10,y:360,width:size,height:size*1.5};
+  const p=separatedDecorPoint(width,height,item,side,people);
+  assert.ok(p.x>=0&&p.x+item.width<=width&&p.y>=0&&p.y+item.height<=height);
+  assert.ok(side==='left'?p.x<width/2:p.x>width/2);
+  for(const owner of people){
+   const gap=Math.hypot(Math.max(0,owner.x-p.x-item.width,p.x-owner.x-owner.width),Math.max(0,owner.y-p.y-item.height,p.y-owner.y-owner.height));
+   assert.ok(gap>=90);
+  }
+ }
 });

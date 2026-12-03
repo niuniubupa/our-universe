@@ -6,7 +6,7 @@ test('collage uses varied sizes without overlapping photographs on desktop or ph
  for(const compact of [false,true]){
   const slots=Array.from({length:COLLAGE_COUNT},(_,i)=>collageSlot(i,compact));
   assert.ok(new Set(slots.map(p=>`${p.width},${p.height}`)).size>=3);
-  for(const p of slots){assert.ok(Object.values(p).every(Number.isFinite));assert.ok(p.width>0&&p.height>0);assert.ok(Math.abs(p.x)+p.width/2<=(compact?300:440));assert.ok(Math.abs(p.y)+p.height/2<290);}
+  for(const p of slots){assert.ok(Object.values(p).every(Number.isFinite));assert.ok(p.width>0&&p.height>0);assert.ok(Math.abs(p.x)+p.width/2<=(compact?300:440));assert.ok(Math.abs(p.y)+p.height/2<(compact?290:310));}
   for(let i=0;i<slots.length;i++)for(let j=i+1;j<slots.length;j++){
    const a=slots[i],b=slots[j];assert.ok(Math.abs(a.x-b.x)>=(a.width+b.width)/2||Math.abs(a.y-b.y)>=(a.height+b.height)/2,`overlapping slots ${i},${j}`);
   }
@@ -17,7 +17,7 @@ test('collage follows the 15-photo reference proportions, asymmetry and bottom t
  assert.equal(COLLAGE_COUNT,15);
  const anchors=[[0,108,66,42,42],[2,254,64,89,89],[4,110,115,87,86],[9,254,160,87,88],[12,153,209,94,93],[14,202,305,45,45]];
  for(const compact of [false,true]){
-  const scale=compact?1.6:1.8;
+  const scale=compact?1.71:1.95;
   for(const [index,left,top,width,height] of anchors){
    const p=collageSlot(index,compact);
    assert.ok(Math.abs((p.x-p.width/2)/scale+223-left)<1e-8);

@@ -1,0 +1,60 @@
+/* Compact task headers put the content, rather than empty title space, first. */
+.content.page-photos,.content.page-map{padding-top:20px;}
+.album-page-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 24px;align-items:center;padding:20px 24px;background:var(--candy);border:1px solid var(--border);border-radius:18px;margin-bottom:22px;}
+.page-photos .album-page-header .page-heading{width:auto;padding:0;margin:0;background:none;border:0;border-radius:0;box-shadow:none;overflow:visible;}
+.page-photos .album-page-header .page-heading:after{display:none;}
+.page-photos .album-page-header .eyebrow{font-size:8px;letter-spacing:.15em;margin:0 0 6px;}
+.page-photos .album-page-header h1{font-size:27px;margin:0 0 6px;line-height:1.35;}
+.page-photos .album-page-header .heading-star{font-size:22px;padding-left:9px;}
+.page-photos .album-page-header .page-heading>div>p:last-child{font-size:12px;line-height:1.7;margin:0;}
+.page-photos .album-page-header .toolbar{padding:0;margin:0;background:none;border:0;border-radius:0;box-shadow:none;}
+.page-photos .album-page-header .toolbar-actions{gap:8px;justify-content:flex-end;}
+.page-photos .album-page-header .button{font-size:12px;padding:9px 12px;min-height:38px;}
+.album-page-header>.muted{grid-column:1/-1;margin:2px 0 0;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--ink) 13%,transparent);font-size:11px;line-height:1.7;color:var(--muted);}
+.page-photos .dated-album{margin-top:0;}
+
+.page-map .footprint-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 22px;align-items:center;margin:0 0 16px;padding:17px 22px;background:var(--candy);border:1px solid var(--border);border-radius:18px;}
+.page-map .footprint-heading>.eyebrow{grid-column:1;grid-row:1;font-size:8px;margin:0;}
+.page-map .footprint-heading h1{grid-column:1;grid-row:2;font-size:27px;font-weight:650;line-height:1.4;margin:0;color:var(--ink);gap:10px;}
+.page-map .footprint-heading h1 svg{width:20px;height:20px;flex-shrink:0;color:var(--accent);}
+.page-map .footprint-heading>p:not(.footprint-hint){grid-column:1;grid-row:3;margin:0;font-family:inherit;font-size:12px;line-height:1.7;color:var(--muted);}
+.page-map .footprint-summary{position:static;grid-column:2;grid-row:1/4;align-self:center;max-width:420px;justify-content:flex-end;margin:0;gap:8px 18px;color:var(--ink);font-size:12px;}
+.page-map .footprint-summary strong{color:var(--ink);font-size:20px;}
+.page-map .footprint-summary button{color:var(--accent);}
+.page-map .footprint-heading>.footprint-hint{grid-column:1/-1;grid-row:4;text-align:left;padding:8px 0 0;margin:3px 0 0;border-top:1px solid color-mix(in srgb,var(--ink) 13%,transparent);font:11px/1.7 'Microsoft YaHei',sans-serif;color:var(--muted);}
+.page-map .footprint-map-panel{margin-top:0;}
+
+/* Use one centered column for both the heading and its working surface. */
+.content.page-chat{max-width:1080px;margin-inline:auto;padding-top:22px;}
+.content.page-chat>.page-heading{margin-bottom:20px;}
+.page-chat .chat-panel{width:100%;max-width:none;margin:0 auto;}
+.content.page-settings{max-width:960px;margin-inline:auto;padding-top:22px;}
+.page-settings>.panel,.page-settings>.settings-panel{width:100%;max-width:none;margin-left:auto;margin-right:auto;}
+.page-settings .settings-panel form{max-width:none;}
+.page-chat>.page-heading,.page-settings>.page-heading{padding:20px 25px;}
+.page-chat>.page-heading h1,.page-settings>.page-heading h1{font-size:28px;}
+.page-chat>.page-heading .eyebrow,.page-settings>.page-heading .eyebrow{font-size:8px;margin-bottom:7px;}
+.page-chat>.page-heading>div>p:last-child,.page-settings>.page-heading>div>p:last-child{font-size:12px;}
+
+@media(max-width:1000px){
+ .album-page-header{grid-template-columns:1fr;gap:12px;padding:18px 20px;}
+ .page-photos .album-page-header .toolbar-actions{justify-content:flex-start;}
+ .page-map .footprint-summary{max-width:280px;gap:8px 12px;}
+}
+@media(max-width:680px){
+ .content.page-photos,.content.page-map,.content.page-chat,.content.page-settings{padding-top:14px;}
+ .album-page-header{padding:17px 16px;border-radius:15px;gap:10px;margin-bottom:17px;}
+ .page-photos .album-page-header h1{font-size:23px;}
+ .page-photos .album-page-header .page-heading>div>p:last-child{font-size:11px;}
+ .page-photos .album-page-header .toolbar-actions{width:100%;gap:6px;}
+ .page-photos .album-page-header .button{font-size:10px;padding:8px 9px;min-height:36px;}
+ .album-page-header>.muted{font-size:10px;padding-top:8px;}
+ .page-map .footprint-heading{grid-template-columns:1fr;padding:16px;border-radius:15px;gap:5px;margin-bottom:12px;}
+ .page-map .footprint-heading h1{font-size:23px;gap:8px;}
+ .page-map .footprint-summary{grid-column:1;grid-row:4;max-width:none;justify-content:flex-start;font-size:11px;margin:4px 0 0;gap:5px 14px;}
+ .page-map .footprint-summary strong{font-size:18px;}
+ .page-map .footprint-heading>.footprint-hint{grid-row:5;font-size:10px;}
+ .page-chat>.page-heading,.page-settings>.page-heading{padding:18px 19px;}
+ .page-chat>.page-heading h1,.page-settings>.page-heading h1{font-size:24px;}
+ .page-chat .chat-panel{padding:14px;}
+}

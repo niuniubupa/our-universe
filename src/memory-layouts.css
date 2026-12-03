@@ -12,7 +12,7 @@
 .memory-motion-paused .universe-photo{animation-play-state:paused;}
 .universe-manual-controls{flex-wrap:wrap;width:max-content;max-width:calc(100% - 24px);white-space:normal;border-radius:18px;}
 .universe-hover-status{display:none;}
-.home-info-stage .mode-collage .universe-manual-controls,.home-info-stage .mode-journey .universe-manual-controls{background:#fffbf3f2;}
+.home-info-stage .mode-collage .universe-manual-controls,.home-info-stage .mode-journey .universe-manual-controls{background:var(--surface-blue);}
 @keyframes collage-memory-float{0%,100%{translate:0 0;}50%{translate:0 -2px;}}
 @media(max-width:680px){.memory-layout{top:45%;}.home-info-stage .universe-manual-controls{bottom:0;max-width:calc(100% - 12px);gap:0;}.home-info-stage .universe-manual-controls>button{font-size:9px;padding:7px 6px;}}
 @media(prefers-reduced-motion:reduce){.memory-layout .universe-photo{animation:none;will-change:auto;}}

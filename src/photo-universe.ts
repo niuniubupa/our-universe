@@ -1,24 +1,27 @@
-export type UniverseMode = 'heart' | 'wall' | 'sphere' | 'ring'
+export type UniverseMode = 'heart' | 'wall'
 export type UniversePosition = { x:number; y:number; z:number; turn:number; tilt:number }
 export const UNIVERSE_COUNT=60
 export function universePosition(mode:UniverseMode,index:number,count=UNIVERSE_COUNT,phase=0,compact=false):UniversePosition {
- const angle=(index/count+phase)*Math.PI*2
- if(mode==='heart')return {x:16*Math.sin(angle)**3*(compact?15:22),y:-(13*Math.cos(angle)-5*Math.cos(2*angle)-2*Math.cos(3*angle)-Math.cos(4*angle))*14,z:Math.cos(angle)*(compact?75:125),turn:Math.sin(angle)*16,tilt:Math.sin(angle*3)*5}
- if(mode==='wall'){const columns=compact?4:10,rows=Math.ceil(count/columns);return {x:(index%columns-(columns-1)/2)*(compact?132:85),y:(Math.floor(index/columns)-(rows-1)/2)*(compact?104:79),z:Math.sin(index*.8)*16,turn:0,tilt:0}}
- if(mode==='sphere'){
-  const vertical=1-2*(index+.5)/count
-  const radius=Math.sqrt(1-vertical*vertical)
-  const longitude=index*Math.PI*(3-Math.sqrt(5))
-  return {x:Math.cos(longitude)*radius*(compact?215:325),y:vertical*220,z:Math.sin(longitude)*radius*220,turn:Math.cos(longitude)*24,tilt:Math.sin(longitude)*7}
+ if(mode==='heart'){
+  const leftCount=Math.ceil(count/2),left=index<leftCount
+  const groupCount=left?leftCount:count-leftCount,groupIndex=left?index:index-leftCount
+  const progress=((groupIndex/Math.max(1,groupCount)+phase)%1+1)%1
+  // A deep notch and a long pointed base remain legible with photographs on the path.
+  const curves=[
+   [[0,-100],[-105,-245],[-255,-100],[-150,35]],
+   [[-150,35],[-115,95],[-45,165],[0,210]],
+   [[0,210],[45,165],[115,95],[150,35]],
+   [[150,35],[255,-100],[105,-245],[0,-100]],
+  ]
+  const segment=Math.min(3,Math.floor(progress*4)),t=progress*4-segment,u=1-t
+  const curve=curves[segment]
+  const point=(axis:number)=>u*u*u*curve[0][axis]+3*u*u*t*curve[1][axis]+3*u*t*t*curve[2][axis]+t*t*t*curve[3][axis]
+  const x=point(0)*(compact?.72:1),y=point(1)
+  const rotation=(left?-1:1)*.055,offset=(compact?105:145)*(left?-1:1)
+  return {x:x*Math.cos(rotation)-y*Math.sin(rotation)+offset,y:x*Math.sin(rotation)+y*Math.cos(rotation),z:left?-6:6,turn:0,tilt:0}
  }
- // Both rings surround the featured photograph in the same centred composition.
- const outerCount=Math.ceil(count/2)
- const outer=index<outerCount
- const ringCount=outer?outerCount:count-outerCount
- const ringIndex=outer?index:index-outerCount
- const ringAngle=(ringIndex/Math.max(1,ringCount)+phase*(outer?1:-1))*Math.PI*2+(outer?0:Math.PI/outerCount)
- const radius=outer?(compact?260:385):(compact?175:265)
- return {x:Math.cos(ringAngle)*radius,y:15+Math.sin(ringAngle)*radius*.28,z:Math.sin(ringAngle)*radius*.63,turn:-Math.cos(ringAngle)*20,tilt:Math.cos(ringAngle)*2}
+ if(mode==='wall'){const columns=compact?4:10,rows=Math.ceil(count/columns);return {x:(index%columns-(columns-1)/2)*(compact?132:85),y:(Math.floor(index/columns)-(rows-1)/2)*(compact?104:79),z:Math.sin(index*.8)*16,turn:0,tilt:0}}
+ throw new Error('Unknown photo formation')
 }
 export function universeTransform(position:UniversePosition) {
  return `translate3d(${position.x}px,${position.y}px,${position.z}px) rotateY(${position.turn}deg) rotateZ(${position.tilt}deg)`

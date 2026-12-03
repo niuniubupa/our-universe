@@ -27,10 +27,12 @@ export function BatchUploader({ files, ownerId, onClose, onChanged }: Props) {
   const active = useRef(false)
   const alive = useRef(true)
   const stopping = useRef(false)
+  const unsaved = useRef(false)
+  unsaved.current=recording||Boolean(voice)&&tasks.current.some(task=>task.state!=='done')
   const refresh = () => { if (alive.current) render(v => v + 1) }
   useEffect(() => {
     alive.current = true
-    const beforeUnload = (event: BeforeUnloadEvent) => { if (active.current) { event.preventDefault(); event.returnValue = '' } }
+    const beforeUnload = (event: BeforeUnloadEvent) => { if (active.current||unsaved.current) { event.preventDefault(); event.returnValue = '' } }
     window.addEventListener('beforeunload', beforeUnload)
     return () => { alive.current = false; stopping.current = true; window.removeEventListener('beforeunload', beforeUnload) }
   }, [])
@@ -107,13 +109,19 @@ export function BatchUploader({ files, ownerId, onClose, onChanged }: Props) {
       }
     } finally { active.current = false; if (alive.current) setRunning(false) }
   }
+  function dismiss(){
+    if(active.current)return
+    if(recording){setNotice('请先停止录音，再决定是否上传或关闭。');return}
+    if(tasks.current.some(task=>task.state!=='done')&&(started||voice||story.trim())&&!window.confirm('还有未上传完成的照片或语音，关闭后待上传队列不会保留，确定关闭吗？'))return
+    onClose()
+  }
   const done = tasks.current.filter(t => t.state === 'done').length
   const savedPhotos = tasks.current.filter(t=>t.photoReady).length
   const pendingVoice = tasks.current.filter(t=>t.photoReady && t.state!=='done' && t.voice).length
   const failed = tasks.current.filter(t => t.state === 'failed').length
   const waiting = tasks.current.filter(t => t.state === 'waiting').length
-  return <div className="modal-backdrop"><section className="modal batch-modal" role="dialog" aria-modal="true" aria-label="批量上传照片">
-    <button className="modal-close" aria-label="关闭" disabled={running} onClick={onClose}><X/></button>
+  return <div className="modal-backdrop"><section className="modal batch-modal" role="dialog" aria-modal="true" aria-label="批量上传照片" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();dismiss()}}}>
+    <button className="modal-close" aria-label="关闭" disabled={running} onClick={dismiss}><X/></button>
     <span className="eyebrow">MORE MOMENTS, ONE LITTLE STORY</span><h2>一起收藏这些瞬间</h2>
     <p className="muted">已选 {files.length} 张 · 同时上传 2 张。单张最大 20MB，支持 JPG、PNG、WebP。</p>
     <label>统一拍摄日期（可选）<input type="date" max={today()} value={date} disabled={started} onChange={e => setDate(e.target.value)}/></label>
@@ -124,7 +132,7 @@ export function BatchUploader({ files, ownerId, onClose, onChanged }: Props) {
     <progress max={files.length} value={savedPhotos} aria-label="已保存照片数量"/>
     <div className="batch-list">{tasks.current.map((t,i) => <div className={'batch-item '+t.state} key={i}><span className="batch-file" title={t.file.name}>{t.file.name}</span><span>{t.state === 'done' && <Check size={14}/>} {t.stage}</span>{t.error && <p role="alert">{t.error}</p>}</div>)}</div>
     {notice && <p role="alert" className="muted">{notice}</p>}
-    <div className="batch-actions">{running ? <button className="button secondary" onClick={() => { stopping.current = true; setNotice('将在当前正在处理的照片完成后暂停。') }}>完成当前照片后暂停</button> : <>{done < files.length && <button className="button" disabled={recording} onClick={() => void start()}>{!started ? '开始上传' : '继续 / 重试未完成照片'}</button>}<button className="button secondary" onClick={onClose}>{done === files.length ? '完成，查看相册' : '关闭'}</button></>}</div>
+    <div className="batch-actions">{running ? <button className="button secondary" onClick={() => { stopping.current = true; setNotice('将在当前正在处理的照片完成后暂停。') }}>完成当前照片后暂停</button> : <>{done < files.length && <button className="button" disabled={recording} onClick={() => void start()}>{!started ? '开始上传' : '继续 / 重试未完成照片'}</button>}<button className="button secondary" onClick={dismiss}>{done === files.length ? '完成，查看相册' : '关闭'}</button></>}</div>
     <p className="muted">进度按完成张数统计。上传期间请保持页面打开；关闭窗口后队列不会保留，已完成照片仍在相册。</p>
   </section></div>
 }

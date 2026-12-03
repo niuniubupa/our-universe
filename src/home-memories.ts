@@ -1,13 +1,10 @@
+import {shanghaiCalendarDate} from './calendar-date.ts'
 import type { Entry, Photo } from './lib'
 
 export type HomeMemory =
   | { key: string; kind: 'photos'; date: string | null; photos: Photo[] }
   | { key: string; kind: 'diary' | 'plan'; date: string | null; entry: Entry }
 
-function shanghaiDate(value: string) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
-}
 
 export function homeMemories(photos: Photo[], diaries: Entry[], plans: Entry[]): HomeMemory[] {
   const groups = new Map<string | null, Photo[]>()
@@ -17,7 +14,7 @@ export function homeMemories(photos: Photo[], diaries: Entry[], plans: Entry[]):
   }
   const memories: HomeMemory[] = [...groups].map(([date, items]) => ({ key: 'photos-' + (date || 'undated'), kind: 'photos', date, photos: items }))
   for (const entry of diaries) {
-    if (entry.kind === 'diary' && !entry.private) memories.push({ key: entry.id, kind: 'diary', date: shanghaiDate(entry.created_at), entry })
+    if (entry.kind === 'diary' && !entry.private) memories.push({ key: entry.id, kind: 'diary', date: shanghaiCalendarDate(entry.created_at)||null, entry })
   }
   for (const entry of plans) {
     if (entry.kind !== 'diary' && entry.done && !entry.private) memories.push({ key: entry.id, kind: 'plan', date: entry.event_date || null, entry })

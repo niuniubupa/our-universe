@@ -1,3 +1,10 @@
+import {retainedPhotoIndex} from './viewer-selection'
+import {LatestReadGate} from './latest-read'
+import {photoEditChanged} from './photo-edit-draft'
+import {openSignedDownload} from './signed-download'
+import {MemoryJournal} from './MemoryJournal'
+import {encodeJournalContent,decodeJournalEntry} from './journal-content'
+import {CharacterAvatar} from './CharacterAvatar'
 import {RomanceDecor,DecorationSettings} from './RomanceDecor'
 import {VoiceEditor,VoicePlayer} from './VoiceNotes'
 import {saveVoice,type VoiceDraft} from './voice'
@@ -24,8 +31,13 @@ import { MemoryViewer } from './MemoryViewer'
 import { BatchUploader } from './BatchUploader'
 import { ProvinceSelect } from './ProvinceSelect'
 import { FootprintMap } from './FootprintMap'
+import {ThemeSwitcher,useColorTheme} from './ThemeSwitcher'
 import './home-mobile.css'
 import './home-keepsake.css'
+import './pastel-theme.css'
+import './page-layout.css'
+import './layout-polish.css'
+import './editorial-pages.css'
 
 type Tab = 'home' | 'photos' | 'map' | 'diary' | 'chat' | 'plans' | 'settings'
 const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
@@ -48,13 +60,13 @@ function App() {
   const [messages, setMessages] = useState<Message[]>([])
   const [startDate, setStartDate] = useState('')
   const [title, setTitle] = useState('我们的小宇宙')
-  const [coverId, setCoverId] = useState<string | null>(null)
   const [coverLine, setCoverLine] = useState('')
   const [editor, setEditor] = useState<Entry['kind'] | null>(null)
   const [editingPlan, setEditingPlan] = useState<Entry | null>(null)
   const [photoEditor, setPhotoEditor] = useState<Photo | null>(null)
   const [photoVoice,setPhotoVoice]=useState<VoiceDraft|null|undefined>()
   const [photoRecording,setPhotoRecording]=useState(false)
+  const [newJournalType,setNewJournalType]=useState<'diary'|'letter'>('diary')
   const [editingDiary,setEditingDiary]=useState<Entry|null>(null)
   useEffect(()=>{setPhotoVoice(undefined);setPhotoRecording(false)},[photoEditor?.id])
   const [batchFiles, setBatchFiles] = useState<File[]>([])
@@ -62,51 +74,69 @@ function App() {
   const [lightbox, setLightbox] = useState<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const viewedPhotoId = useRef<string|undefined>(undefined)
+  viewedPhotoId.current=lightbox===null?undefined:photos[lightbox]?.id
+  const photoForm = useRef<HTMLFormElement>(null)
+  const reads = useRef(new LatestReadGate())
   const fileInput = useRef<HTMLInputElement>(null)
   const chatEnd = useRef<HTMLDivElement>(null)
   const currentUserId = useRef<string | undefined>(undefined)
   const batchOpen = useRef(false)
   batchOpen.current = batchFiles.length > 0
   const user = session?.user
+  const colorTheme=useColorTheme(user?.id)
   const me = members.find(m => m.id === user?.id)
   const partner = members.find(m => m.id !== user?.id)
 
   useEffect(() => {
     // INITIAL_SESSION is emitted by this subscription. A second asynchronous
     // getSession() can race with account switching and restore the prior user.
-    const { data } = supabase.auth.onAuthStateChange((_event, current) => { setPhotoCacheOwner(current?.user.id || null); currentUserId.current = current?.user.id; setSession(current); setInitializing(false) })
+    const { data } = supabase.auth.onAuthStateChange((_event, current) => { reads.current.setOwner(current?.user.id); setPhotoCacheOwner(current?.user.id || null); currentUserId.current = current?.user.id; setSession(current); setInitializing(false) })
     return () => data.subscription.unsubscribe()
   }, [])
 
   async function loadEntries() {
-    const identity = currentUserId.current
+    if(!currentUserId.current)return
+    const token=reads.current.begin('entries')
     const { data, error } = await supabase.from('entries').select('*').is('deleted_at', null).order('created_at', { ascending: false })
+    if(!reads.current.current(token))return
     if (error) throw error
-    if (identity === currentUserId.current) setEntries(data || [])
+    if (reads.current.current(token)) setEntries((data || []).map(decodeJournalEntry))
   }
   async function loadMessages() {
-    const identity = currentUserId.current
+    if(!currentUserId.current)return
+    const token=reads.current.begin('messages')
     const { data, error } = await supabase.from('messages').select('*').order('created_at', { ascending: false }).limit(200)
+    if(!reads.current.current(token))return
     if (error) throw error
-    if (identity === currentUserId.current) setMessages((data || []).reverse())
+    if (reads.current.current(token)) setMessages((data || []).reverse())
+  }
+  function applyPhotos(items:Photo[]){
+    const selected=retainedPhotoIndex(viewedPhotoId.current,items)
+    setPhotos(items)
+    if(selected!==undefined){setLightbox(selected);if(selected===null)setPlaying(false)}
   }
   async function loadPhotos() {
-    const identity = currentUserId.current
+    if(!currentUserId.current)return
+    const token=reads.current.begin('photos')
     const { data, error } = await supabase.from('photos').select('*').eq('ready', true).is('deleted_at', null).order('taken_on', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(100)
+    if(!reads.current.current(token))return
     if (error?.message?.includes('taken_on')) throw new Error('照片信息功能需要先升级数据库：请在 SQL Editor 运行 002_photo_metadata.sql，保留现有照片')
     if (error) throw error
     const items: Photo[] = data || []
     if (items.length) {
-      const signed = await media({ action: 'read', ids: items.map(p => p.id) })
-      if (identity === currentUserId.current) setPhotos(items.map(p => ({ ...p, url: signed.urls[p.id] })))
-    } else if (identity === currentUserId.current) setPhotos([])
+      let signed
+      try{signed=await media({ action: 'read', ids: items.map(p => p.id) })}catch(error){if(reads.current.current(token))throw error;return}
+      if (reads.current.current(token)) applyPhotos(items.map(p => ({ ...p, url: signed.urls[p.id] })))
+    } else if (reads.current.current(token)) applyPhotos([])
   }
   useEffect(() => {
     let alive = true
     let membershipResolved = false
+    reads.current.invalidate()
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 15000)
-    setCoverId(null); setCoverLine('')
+    setCoverLine('')
     setMembership('loading')
     setBatchFiles([]);setEditingDiary(null)
     setAllowed(false); setMembers([]); setEntries([]); setPhotos([]); setMessages([]); setStartDate(''); setTitle('我们的小宇宙'); setTab('home'); setLightbox(null); setEditor(null); setPhotoEditor(null); setEditingPlan(null)
@@ -124,7 +154,7 @@ function App() {
       const settings = await supabase.from('home_settings').select('*').eq('id', 1).single()
       if (settings.error) throw settings.error
       if (!alive) return
-      setStartDate(settings.data.start_date || ''); setTitle(settings.data.title); setCoverId(settings.data.cover_photo_id || null); setCoverLine(settings.data.cover_line || '')
+      setStartDate(settings.data.start_date || ''); setTitle(settings.data.title); setCoverLine(settings.data.cover_line || '')
       await Promise.all([loadEntries(), loadPhotos(), loadMessages()])
     }
     boot().catch(e => { if (alive) { if (!membershipResolved) setMembership('error'); setError(explain(e)) } })
@@ -154,7 +184,7 @@ function App() {
     return () => clearInterval(timer)
   }, [playing, lightbox, photos.length])
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setLightbox(null); setPlaying(false); setEditor(null); setEditingPlan(null); setPhotoEditor(null) } }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setLightbox(null); setPlaying(false) } }
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key)
   }, [])
 
@@ -162,16 +192,15 @@ function App() {
     setError(''); setBusy(true)
     try { await fn() } catch (e) { setError(explain(e)) } finally { setBusy(false) }
   }
-  async function chooseCover(id: string) {
-    await perform(async () => {
-      const { error } = await supabase.from('home_settings').update({ cover_photo_id: id }).eq('id',1)
-      if (error) throw error
-      setCoverId(id)
-    })
+  function dismissPhotoEditor(){
+    if(busy)return
+    if(photoRecording){setError('请先停止录音，再决定是否保存或关闭。');return}
+    if(photoEditor&&photoForm.current&&photoEditChanged(photoEditor,new FormData(photoForm.current),photoEditor.owner_id===user?.id,photoVoice!==undefined)&&!window.confirm('照片信息或语音还没有保存，确定关闭吗？'))return
+    setPhotoEditor(null)
   }
   async function savePhoto(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!photoEditor || !user || photoRecording) return
+    if (!photoEditor || !user || photoRecording || busy) return
     const form = new FormData(event.currentTarget)
     await perform(async () => {
       const { data, error } = await supabase.rpc('edit_photo_information', { photo_id: photoEditor.id, photo_province: form.get('province_code') || null, photo_caption: String(form.get('caption') || '').trim(), photo_date: form.get('taken_on') || null, photo_story: String(form.get('story') || '').trim(), photo_login_visible: photoEditor.owner_id === user!.id ? form.get('login_visible') === 'on' : null })
@@ -208,7 +237,8 @@ function App() {
         if(!values.title)values.title='一段语音日记'
         const existing=await supabase.from('entries').select('id').eq('id',id).maybeSingle()
         if(existing.error)throw existing.error
-        const diaryValues={...values,private:form.get('private')==='on'}
+        const journalType=form.get('journal_type')==='letter'?'letter':'diary'
+        const diaryValues={...values,content:encodeJournalContent(values.content,journalType),private:form.get('private')==='on'}
         result=existing.data?await supabase.from('entries').update(diaryValues).eq('id',id).eq('owner_id',user!.id).select('id').single():await supabase.from('entries').insert({...diaryValues,id,owner_id:user!.id,kind:'diary'})
         if(result.error)throw result.error
         try{await saveVoice({entryId:id},voice)}catch(error){throw new Error('日记文字已保存，语音尚未保存：'+explain(error)+'。请保持窗口打开，重试收藏即可。')}
@@ -243,7 +273,7 @@ function App() {
         for (let offset = 0; ; offset += 500) {
           const { data, error } = await supabase.from(table).select('*').order('id').range(offset, offset + 499)
           if (error) throw error
-          rows.push(...data); if (data.length < 500) break
+          rows.push(...(table==='entries'?data.map(row=>decodeJournalEntry(row as Entry)):data)); if (data.length < 500) break
         }
         return [table, rows]
       }))
@@ -269,27 +299,27 @@ function App() {
       <div className="space-label">属于我们的时光</div>
       <nav>{tabs.map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? 'nav-item active' : 'nav-item'} onClick={() => setTab(id)}><Icon size={19}/><span>{label}</span>{tab === id && <span className="nav-dot"/>}</button>)}</nav>
       <div className="sidebar-note"><Star size={19}/><p>把平凡的日子，<br/>过成值得收藏的故事。</p><span>JUST THE TWO OF US</span></div>
-      <div className="profile"><div className="avatar">{(me?.display_name || '我').slice(0,1)}</div><div><strong>{me?.display_name || '等待加入小家'}</strong><small><LockKeyhole size={11}/> 私密双人空间</small></div><button title="退出登录" onClick={() => void supabase.auth.signOut()}><LogOut size={17}/></button></div>
+      <div className="profile"><CharacterAvatar member={me} className="avatar"/><div><strong>{me?.display_name || '等待加入小家'}</strong><small><LockKeyhole size={11}/> 私密双人空间</small></div><ThemeSwitcher {...colorTheme}/><button title="退出登录" onClick={() => void supabase.auth.signOut()}><LogOut size={17}/></button></div>
     </aside>
     <main>
-      <header className="topbar"><span>两个人 · 一个小宇宙</span><div><span className="privacy"><LockKeyhole size={13}/> 私密空间</span><div className="avatar-pair"><span>{(me?.display_name || '我').slice(0,1)}</span><span>{(partner?.display_name || '你').slice(0,1)}</span></div></div></header>
+      <header className="topbar"><span>两个人 · 一个小宇宙</span><div><span className="privacy"><LockKeyhole size={13}/> 私密空间</span><ThemeSwitcher {...colorTheme} className="theme-mobile"/><div className="avatar-pair"><CharacterAvatar member={me}/><CharacterAvatar member={partner}/></div></div></header>
       {!allowed ? <section className="content">{membership === 'loading' ? empty(<Sparkles/>, '正在打开我们的小家', '正在核对成员身份，请稍候…') : <>{empty(<LockKeyhole/>, membership === 'error' ? '暂时没能读取成员信息' : '当前账号尚未识别为成员', membership === 'error' ? '可能是网络连接中断或登录状态异常，不代表账号没有加入。可以重试或退出后重新登录。' : '请核对当前登录邮箱与后台成员记录是否对应。')}<p className="muted">当前账号：{user?.email || user?.id}</p><button className="button" onClick={() => { setError(''); setMembershipRetry(v => v + 1) }}>重新读取成员信息</button></>}</section> : <section className={'content page-'+tab} key={tab}>
-        {tab === 'home' && <StoryHome photos={photos} cover={photos.find(p => p.id === coverId) || photos[0]} openPhoto={i => { if (i >= 0) setLightbox(i) }} upload={() => fileInput.current?.click()} busy={busy} names={members.map(member => member.display_name)} startDate={startDate} line={coverLine} entries={entries} latestMessage={messages[messages.length-1]} future={future} author={author} write={() => (setEditingDiary(null),setEditor('diary'))} openPhotos={() => setTab('photos')} openDiary={() => setTab('diary')} openChat={() => setTab('chat')} openPlans={() => setTab('plans')} openPlan={entry => { setEditingPlan(entry); setEditor(entry.kind) }} addPlan={() => { setEditingPlan(null); setEditor('wish') }} settings={() => setTab('settings')}/> }
-        {tab === 'map' && <FootprintMap ownerId={user!.id} refreshKey={photos} author={author} edit={photo => setPhotoEditor(photo)} openAlbum={() => setTab('photos')}/>} 
-        {tab === 'photos' && <><PageTitle eyebrow="MEMORIES IN EVERY FRAME" title="我们的回忆相册" description="把每一个舍不得忘记的瞬间，好好收藏。"/><div className="toolbar"><div className="toolbar-actions"><button className="button secondary" disabled={busy} onClick={() => void recoverUploads()}>恢复已上传照片</button><button className="button secondary" disabled={!photos.length} onClick={() => { setLightbox(0); setPlaying(true) }}><Play size={15}/> 电影放映</button><button className="button" disabled={busy} onClick={() => fileInput.current?.click()}><ImagePlus size={17}/> {busy ? '正在上传…' : '批量上传照片'}</button></div></div><p className="muted">按拍摄日期分组，一天一段回忆；待补日期单独收藏在最后 · 最多显示 100 张 · JPG / PNG / WebP · 单张最大 20MB · 原图保存在私有 OSS</p>{photos.length ? <DateAlbum photos={photos} ownerId={user!.id} coverId={coverId} busy={busy} author={author} open={setLightbox} cover={id => void chooseCover(id)} edit={setPhotoEditor} archive={id => void archive('photos', id)}/> : empty(<Camera/>, '相册的第一页，等你们来写', '上传一张合照，或者今天看见的那片天空。', () => fileInput.current?.click())}</>}
-        {tab === 'diary' && <><PageTitle eyebrow="LETTERS TO OUR ORDINARY DAYS" title="日记与写给你的信" description="那些当面没说完的话，还有想一起记住的日常。"/><div className="toolbar"><span className="muted">{diary.length} 篇记录 · 私人日记仅自己可见</span><button className="button" onClick={() => (setEditingDiary(null),setEditor('diary'))}><Plus size={17}/> 写一篇日记</button></div><div className="diary-list">{diary.map(e => <article className="diary-preview" key={e.id}><span className="diary-date">{dateText(e.created_at)} · {author(e.owner_id)} {e.private && '· 仅自己可见'}</span><h3>{e.title}</h3><p>{e.content}</p><VoicePlayer target={{entryId:e.id}}/>{e.owner_id === user?.id && <><button className="text-button" onClick={()=>{setEditingDiary(e);setEditor('diary')}}>编辑日记与语音</button><button className="text-button" onClick={() => void archive('entries', e.id)}>移入回收站</button></>}</article>)}</div>{!diary.length && empty(<BookHeart/>, '不必写得很好，真实就很好', '一段文字，一份心情，留给未来的我们。', () => (setEditingDiary(null),setEditor('diary')))}</>}
-        {tab === 'chat' && <><PageTitle eyebrow="A CONVERSATION, JUST FOR TWO" title="只说给你听" description={`给${partner?.display_name || '另一半'}的悄悄话。最近 200 条消息在这里，完整记录可导出。`}/><div className="chat-panel"><div className="chat-messages" aria-live="polite">{!messages.length && empty(<MessageCircle/>, '从一句「想你了」开始', '网页打开时实时接收；重新连接后会补载最近消息。')}{messages.map(m => <div className={'chat-row ' + (m.owner_id === user?.id ? 'own' : '')} key={m.id}><div className="avatar">{author(m.owner_id).slice(0,1)}</div><div><small>{author(m.owner_id)} · {new Date(m.created_at).toLocaleString('zh-CN')}</small><p>{m.content}</p></div></div>)}<div ref={chatEnd}/></div><form className="chat-compose" onSubmit={sendMessage}><input aria-label="消息" name="message" placeholder="今天也很想你…" maxLength={2000} required autoComplete="off"/><button className="button" disabled={busy}><Send size={17}/><span>发送</span></button></form><small className="chat-note">邮箱提醒可在小家设置开启；需先配置发信邮箱。网页关闭后暂不提供系统推送。</small></div></>}
-        {tab === 'plans' && <><PageTitle eyebrow="SO MANY TOMORROWS WITH YOU" title="计划与约定" description="纪念日、心愿和下一次期待，都放在同一本约定里。"/><PlanList entries={entries.filter(e => e.kind !== 'diary')} busy={busy} open={entry => { setEditingPlan(entry); setEditor(entry.kind) }} add={() => { setEditingPlan(null); setEditor('wish') }} toggle={entry => void toggleWish(entry)} archive={entry => void archive('entries',entry.id)}/></>}
+        {tab === 'home' && <StoryHome photos={photos} openPhoto={i => { if (i >= 0) setLightbox(i) }} upload={() => fileInput.current?.click()} busy={busy} names={members.map(member => member.display_name)} startDate={startDate} line={coverLine} entries={entries} latestMessage={messages[messages.length-1]} future={future} author={author} write={() => (setEditingDiary(null),setNewJournalType('diary'),setEditor('diary'))} openPhotos={() => setTab('photos')} openDiary={() => setTab('diary')} openChat={() => setTab('chat')} openPlans={() => setTab('plans')} openPlan={entry => { setEditingPlan(entry); setEditor(entry.kind) }} addPlan={() => { setEditingPlan(null); setEditor('wish') }} settings={() => setTab('settings')}/> }
+        {tab === 'map' && <FootprintMap ownerId={user!.id} refreshKey={photos} author={author} edit={photo => setPhotoEditor(photo)} openAlbum={() => setTab('photos')}/>}
+        {tab === 'photos' && <><header className="album-page-header"><div className="page-heading"><h1>我们的回忆相册</h1></div><div className="toolbar"><div className="toolbar-actions"><button className="button secondary" disabled={busy} onClick={() => void recoverUploads()}>恢复已上传照片</button><button className="button secondary" disabled={!photos.length} onClick={() => { setLightbox(0); setPlaying(true) }}><Play size={15}/> 电影放映</button><button className="button" disabled={busy} onClick={() => fileInput.current?.click()}><ImagePlus size={17}/> {busy ? '正在上传…' : '批量上传照片'}</button></div></div></header>{photos.length ? <DateAlbum photos={photos} ownerId={user!.id} busy={busy} author={author} open={setLightbox} edit={setPhotoEditor} archive={id => void archive('photos', id)}/> : empty(<Camera/>, '相册的第一页，等你们来写', '上传一张合照，或者今天看见的那片天空。', () => fileInput.current?.click())}</>}
+        {tab === 'diary' && <MemoryJournal entries={diary} photos={photos} userId={user!.id} busy={busy} author={author} write={kind=>{setEditingDiary(null);setNewJournalType(kind);setEditor('diary')}} edit={entry=>{setEditingDiary(entry);setEditor('diary')}} archive={entry=>void archive('entries',entry.id)} openPhoto={photo=>{const i=photos.findIndex(p=>p.id===photo.id);if(i>=0)setLightbox(i)}} editPhoto={setPhotoEditor}/>}
+        {tab === 'chat' && <><PageTitle eyebrow="A CONVERSATION, JUST FOR TWO" title="只说给你听" description={`给${partner?.display_name || '另一半'}的悄悄话。最近 200 条消息在这里，完整记录可导出。`}/><div className="chat-panel"><header className="chat-conversation-heading"><CharacterAvatar member={partner} className="chat-partner-avatar"/><div><strong>{partner?.display_name || '另一半'}</strong><span>我们之间的小小对话</span></div><LockKeyhole size={16}/></header><div className="chat-messages" aria-live="polite">{!messages.length && empty(<MessageCircle/>, '从一句「想你了」开始', '网页打开时实时接收；重新连接后会补载最近消息。')}{messages.map(m => <div className={'chat-row ' + (m.owner_id === user?.id ? 'own' : '')} key={m.id}><CharacterAvatar member={members.find(member=>member.id===m.owner_id)} className="avatar"/><div><small>{author(m.owner_id)} · {new Date(m.created_at).toLocaleString('zh-CN')}</small><p>{m.content}</p></div></div>)}<div ref={chatEnd}/></div><form className="chat-compose" onSubmit={sendMessage}><input aria-label="消息" name="message" placeholder="今天也很想你…" maxLength={2000} required autoComplete="off"/><button className="button" disabled={busy}><Send size={17}/><span>发送</span></button></form><small className="chat-note">邮箱提醒可在小家设置开启；需先配置发信邮箱。网页关闭后暂不提供系统推送。</small></div></>}
+        {tab === 'plans' && <><PlanList entries={entries.filter(e => e.kind !== 'diary')} busy={busy} open={entry => { setEditingPlan(entry); setEditor(entry.kind) }} add={() => { setEditingPlan(null); setEditor('wish') }} toggle={entry => void toggleWish(entry)} archive={entry => void archive('entries',entry.id)}/></>}
         {tab === 'settings' && <><PageTitle eyebrow="TAKE GOOD CARE OF OUR LITTLE HOME" title="小家设置" description="故事的起点、数据的保存，都由我们自己决定。"/><EmailSettings userId={user!.id} email={user!.email || '当前登录邮箱'}/><SettingsPanel userId={user!.id} title={title} startDate={startDate} coverLine={coverLine} me={me!} onSave={(t, d, n, line) => { setCoverLine(line); setTitle(t); setStartDate(d); setMembers(ms => ms.map(m => m.id === user?.id ? { ...m, display_name: n } : m)) }} onError={setError} onRestore={() => { void loadEntries(); void loadPhotos() }}/><section className="panel settings-panel"><h2>把回忆留一份在自己手里</h2><p>导出当前账号有权限查看的文字和照片清单，包含回收站；不包含对方的私人日记和照片原文件。原图请另从 OSS 下载备份。</p><button className="button secondary" disabled={exporting} onClick={() => void exportData()}><Download size={17}/>{exporting ? '正在导出…' : '导出我的可见数据'}</button><p className="muted">照片不会因移入回收站自动从 OSS 删除；本网站没有自动备份，也没有端到端加密。</p></section></>}
         <footer><Heart size={12}/> 两个人的小宇宙，慢慢收藏每一天。<span>MADE FOR US</span></footer>
       </section>}
     </main>
-    {photoEditor && <div className="modal-backdrop" onClick={() => { if (!busy) setPhotoEditor(null) }}><section className="modal" role="dialog" aria-modal="true" aria-label="编辑照片信息" onClick={e => e.stopPropagation()}><button className="modal-close" aria-label="关闭" disabled={busy} onClick={() => setPhotoEditor(null)}><X/></button><span className="eyebrow">THE STORY BEHIND THIS MOMENT</span><h2>这张照片，发生在那一天</h2><p className="muted">拍摄日期由你填写，不会使用上传时间代替；不确定时可以留空。</p><form key={photoEditor.id} onSubmit={savePhoto}><label>照片标题<input name="caption" defaultValue={photoEditor.caption} maxLength={200} placeholder="给这段回忆起个名字" autoFocus/></label><label>拍摄日期<input type="date" name="taken_on" defaultValue={photoEditor.taken_on || ''} max={today()}/></label><ProvinceSelect defaultValue={photoEditor.province_code ?? '320000'}/><label>当时的感想<textarea name="story" rows={5} maxLength={5000} defaultValue={photoEditor.story || ''} placeholder="那天去了哪里，为什么喜欢这张照片，还有想对 TA 说的话…"/></label>{photoEditor.owner_id === user?.id && <label className="check-label"><input type="checkbox" name="login_visible" defaultChecked={Boolean(photoEditor.login_visible)}/> 允许在登录页轮换展示（未登录访客可看预览图）</label>}<VoiceEditor value={photoVoice} onChange={setPhotoVoice} target={{photoId:photoEditor.id}} disabled={busy} onRecording={setPhotoRecording}/><p className="muted">照片信息双方都可编辑。上传时间仍单独保留。</p><button className="button" disabled={busy||photoRecording}>{busy ? '正在保存…' : '保存照片信息'}</button></form></section></div>}
+    {photoEditor && <div className="modal-backdrop" onClick={dismissPhotoEditor}><section className="modal" role="dialog" aria-modal="true" aria-label="编辑照片信息" onClick={e => e.stopPropagation()} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();dismissPhotoEditor()}}}><button className="modal-close" aria-label="关闭" disabled={busy} onClick={dismissPhotoEditor}><X/></button><span className="eyebrow">THE STORY BEHIND THIS MOMENT</span><h2>这张照片，发生在那一天</h2><p className="muted">拍摄日期由你填写，不会使用上传时间代替；不确定时可以留空。</p><form ref={photoForm} key={photoEditor.id} onSubmit={savePhoto}><label>照片标题<input name="caption" disabled={busy} defaultValue={photoEditor.caption} maxLength={200} placeholder="给这段回忆起个名字" autoFocus/></label><label>拍摄日期<input type="date" name="taken_on" disabled={busy} defaultValue={photoEditor.taken_on || ''} max={today()}/></label><ProvinceSelect disabled={busy} defaultValue={photoEditor.province_code ?? '320000'}/><label>当时的感想<textarea name="story" disabled={busy} rows={5} maxLength={5000} defaultValue={photoEditor.story || ''} placeholder="那天去了哪里，为什么喜欢这张照片，还有想对 TA 说的话…"/></label>{photoEditor.owner_id === user?.id && <label className="check-label"><input type="checkbox" name="login_visible" disabled={busy} defaultChecked={photoEditor.login_visible !== false}/> 允许在登录页轮换展示（未登录访客可看预览图）</label>}<VoiceEditor value={photoVoice} onChange={setPhotoVoice} target={{photoId:photoEditor.id}} disabled={busy} onRecording={setPhotoRecording}/><p className="muted">照片信息双方都可编辑。上传时间仍单独保留。</p><button className="button" disabled={busy||photoRecording}>{busy ? '正在保存…' : '保存照片信息'}</button></form></section></div>}
     {batchFiles.length > 0 && allowed && user && <BatchUploader key={user.id} files={batchFiles} ownerId={user.id} onClose={() => setBatchFiles([])} onChanged={loadPhotos}/>}
     <input ref={fileInput} type="file" multiple accept="image/jpeg,image/png,image/webp" hidden onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ''; if (files.length > 100) { setError('每批最多选择 100 张照片，请分批上传'); return } if (files.length) setBatchFiles(files) }}/>
-    {editor === 'diary' && <DiaryComposer key={editingDiary?.id || 'new'} initial={editingDiary} busy={busy} close={() => setEditor(null)} save={saveEntry}/>}
+    {editor === 'diary' && <DiaryComposer key={editingDiary?.id || 'new'} initial={editingDiary} initialType={newJournalType} busy={busy} close={() => setEditor(null)} save={saveEntry}/>}
     {editor && editor !== 'diary' && <PlanComposer key={editingPlan?.id || 'new-'+editor} entry={editingPlan} kind={editor} canEdit={true} busy={busy} close={() => { setEditor(null); setEditingPlan(null) }} save={saveEntry}/>}
-    {lightbox !== null && photos[lightbox] && <MemoryViewer photo={photos[lightbox]} index={lightbox} count={photos.length} playing={playing} mine={true} author={author(photos[lightbox].owner_id)} close={() => { setLightbox(null); setPlaying(false) }} move={n => setLightbox((lightbox+n+photos.length)%photos.length)} toggle={() => setPlaying(v => !v)} edit={() => { setPhotoEditor(photos[lightbox]); setLightbox(null); setPlaying(false) }} download={() => void perform(async () => { const result = await media({ action: 'read', ids: [photos[lightbox].id], original: true }); window.open(result.urls[photos[lightbox].id], '_blank', 'noopener,noreferrer') })}/>}
+    {lightbox !== null && photos[lightbox] && <MemoryViewer photo={photos[lightbox]} index={lightbox} count={photos.length} playing={playing} mine={true} author={author(photos[lightbox].owner_id)} close={() => { setLightbox(null); setPlaying(false) }} move={n => setLightbox((lightbox+n+photos.length)%photos.length)} toggle={() => setPlaying(v => !v)} edit={() => { setPhotoEditor(photos[lightbox]); setLightbox(null); setPlaying(false) }} download={() => void perform(async () => { await openSignedDownload(async()=>{const result=await media({action:'read',ids:[photos[lightbox].id],original:true});return result.urls[photos[lightbox].id]}) })}/>}
     {error && <div className="toast" role="alert">{error}<button aria-label="关闭提示" onClick={() => setError('')}><X size={16}/></button></div>}
   </div>
 }
@@ -330,7 +360,3 @@ function SettingsPanel({ userId, title, startDate, coverLine, me, onSave, onErro
 }
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>)
-
-
-
-

@@ -1,3 +1,4 @@
+import {openSignedDownload} from './signed-download'
 import { CachedImage } from './CachedImage'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Camera, Heart, LoaderCircle, MapPin, X } from 'lucide-react'
@@ -92,9 +93,8 @@ export function FootprintMap(p:Props){
  const anchor=regions.find(region=>region.id===active)?.point || [450,350]
  const below=anchor[1]<220
  return <div className="footprint-page">
-  <header className="footprint-heading"><span className="eyebrow">EVERYWHERE, WITH YOU</span><h1>把喜欢，走成足迹 <Heart size={24}/></h1><p>山川湖海，都想和你一起去看看。</p><div className="footprint-summary"><span><MapPin size={15}/>点亮了 <strong>{groups.size}</strong> 个省级地区</span><span>{labelled} 张有位置的回忆</span>{metadata.length>labelled && <button onClick={p.openAlbum}>{metadata.length-labelled} 张照片还没填省份，去补充 ↗</button>}</div></header>
+  <header className="footprint-heading"><span className="eyebrow">EVERYWHERE, WITH YOU</span><h1>把喜欢，走成足迹 <Heart size={24}/></h1><p>山川湖海，都想和你一起去看看。</p><div className="footprint-summary"><span><MapPin size={15}/>点亮了 <strong>{groups.size}</strong> 个省级地区</span><span>{labelled} 张有位置的回忆</span>{metadata.length>labelled && <button onClick={p.openAlbum}>{metadata.length-labelled} 张照片还没填省份，去补充 ↗</button>}</div><p className="footprint-hint">移到一个省份，翻开几张属于那里的回忆 · 手机点击查看</p></header>
   {error && <div className="footprint-error" role="alert">{error}<button onClick={()=>setRetry(value=>value+1)}>重试</button></div>}
-  <p className="footprint-hint">移到一个省份，翻开几张属于那里的回忆 · 手机点击查看</p>
   <section className="footprint-map-panel" aria-label="中国省级足迹地图" onMouseLeave={leaveProvince}>
    <div className="footprint-canvas">
     {mapError?<p role="alert">{mapError}，请刷新页面。</p>:<svg className="footprint-svg" viewBox="0 0 900 770" aria-label="选择省份查看照片">
@@ -119,6 +119,6 @@ export function FootprintMap(p:Props){
    <p className="footprint-credit">地图数据：<a href="https://datav.aliyun.com/portal/school/atlas/area_selector" target="_blank" rel="noreferrer">阿里云 DataV.GeoAtlas</a> · 仅记录省级位置，不获取 GPS</p>
   </section>
   <div className="footprint-region-list" aria-label="省份列表">{PROVINCES.map(province=><button key={province.code} className={(groups.has(province.code)?'visited ':'')+(popupOpen && active===province.code?'selected':'')} aria-pressed={popupOpen && active===province.code} onClick={()=>choose(province.code)}>{province.name}{groups.has(province.code) && <span>{groups.get(province.code)!.length}</span>}</button>)}</div>
-  {chosen && <MemoryViewer photo={chosen} index={viewer!} count={visible.length} playing={playing} mine={true} author={p.author(chosen.owner_id)} close={()=>{setViewer(null);setPlaying(false)}} move={n=>setViewer(index=>(index!+n+visible.length)%visible.length)} toggle={()=>setPlaying(value=>!value)} edit={()=>{setViewer(null);p.edit(chosen)}} download={()=>{void media({action:'read',ids:[chosen.id],original:true}).then(result=>window.open(result.urls[chosen.id],'_blank','noopener,noreferrer')).catch(reason=>setError(explain(reason)))}}/>}
+  {chosen && <MemoryViewer photo={chosen} index={viewer!} count={visible.length} playing={playing} mine={true} author={p.author(chosen.owner_id)} close={()=>{setViewer(null);setPlaying(false)}} move={n=>setViewer(index=>(index!+n+visible.length)%visible.length)} toggle={()=>setPlaying(value=>!value)} edit={()=>{setViewer(null);p.edit(chosen)}} download={()=>{void openSignedDownload(async()=>{const result=await media({action:'read',ids:[chosen.id],original:true});return result.urls[chosen.id]}).catch(reason=>setError(explain(reason)))}}/>}
  </div>
 }

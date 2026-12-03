@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Heart, Pause, Play } from 'lucide-react'
 import { supabase } from './lib'
 import { shuffled } from './random-photos'
+import {fillLoginTiles,replaceLoginTile,uniqueLoginPhotos,type LoginPicture} from './login-photo-selection'
 
-type Picture={id:string;url:string}
+type Picture=LoginPicture
 const TILE_COUNT=48
 const COLUMN_COUNT=6
-function fillGrid(pool:Picture[]) { const result:Picture[]=[]; while(pool.length && result.length<TILE_COUNT) result.push(...shuffled(pool)); return result.slice(0,TILE_COUNT) }
 function CollagePhoto({ picture }: { picture?: Picture }) {
  const [current,setCurrent]=useState<Picture>()
  const [incoming,setIncoming]=useState<Picture>()
@@ -49,6 +49,9 @@ function CollagePhoto({ picture }: { picture?: Picture }) {
 export function LoginCollage({ onMotionChange }: { onMotionChange?: (paused: boolean) => void }) {
  const [pool,setPool]=useState<Picture[]>([])
  const [tiles,setTiles]=useState<Picture[]>([])
+ const tileRef=useRef<Picture[]>([])
+ const reservedUntil=useRef(new Map<string,number>())
+ const seen=useRef(new Set<string>())
  const [paused,setPaused]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches)
  useEffect(()=>onMotionChange?.(paused),[paused,onMotionChange])
  useEffect(()=>{
@@ -57,8 +60,10 @@ export function LoginCollage({ onMotionChange }: { onMotionChange?: (paused: boo
    if(document.visibilityState!=='visible')return
    const {data,error}=await supabase.functions.invoke('login-gallery',{body:{}})
    if(error || !Array.isArray(data?.photos) || !alive)return
-   const photos:Picture[]=data.photos;setPool(photos)
-   setTiles(previous=>{const byId=new Map(photos.map(p=>[p.id,p]));const retained=previous.map(p=>byId.get(p.id)).filter((p):p is Picture=>Boolean(p));return retained.length===TILE_COUNT?retained:fillGrid(photos)})
+   const photos=uniqueLoginPhotos(data.photos as Picture[]);setPool(photos)
+   const next=fillLoginTiles(photos,tileRef.current,TILE_COUNT)
+   tileRef.current=next;setTiles(next)
+   next.forEach(photo=>seen.current.add(photo.id))
   }
   void refresh();const timer=setInterval(()=>void refresh(),180000);document.addEventListener('visibilitychange',refresh)
   return()=>{alive=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
@@ -83,27 +88,30 @@ export function LoginCollage({ onMotionChange }: { onMotionChange?: (paused: boo
     const visible=document.visibilityState==='visible' && rect && rect.width>0 && rect.height>0 && rect.bottom>0 && rect.top<window.innerHeight
     const available=pool.filter(photo=>ready.has(photo.id))
     if(visible && available.length>1){
-     const random=Math.random()
-     setTiles(previous=>previous.map((photo,i)=>{
-      if(i!==index)return photo
-      const candidates=available.filter(candidate=>candidate.id!==photo.id)
-      const frameRatio=rect.width/rect.height
-      const difference=(candidate:Picture)=>Math.abs(Math.log((ready.get(candidate.id) ?? frameRatio)/frameRatio))
-      const similar=candidates.filter(candidate=>difference(candidate)<.3)
-      const choices=similar.length?similar:candidates.sort((a,b)=>difference(a)-difference(b)).slice(0,1)
-      return choices[Math.floor(random*choices.length)] ?? photo
-     }))
+     const visibleIndices=new Set<number>()
+     document.querySelectorAll<HTMLElement>('.memory-photo-tile[data-photo-index]').forEach(node=>{const r=node.getBoundingClientRect();if(r.width>0&&r.height>0&&r.bottom>0&&r.top<window.innerHeight)visibleIndices.add(Number(node.dataset.photoIndex))})
+     const now=Date.now()
+     for(const [id,until]of reservedUntil.current)if(until<=now)reservedUntil.current.delete(id)
+     const blocked=new Set(reservedUntil.current.keys())
+     const previous=tileRef.current
+     if(previous[index]&&!blocked.has(previous[index].id)){
+      const result=replaceLoginTile(previous,index,available,visibleIndices,blocked,seen.current,ready,rect.width/rect.height)
+      if(result){
+       result.changedIds.forEach(id=>{reservedUntil.current.set(id,now+2600);seen.current.add(id)})
+       tileRef.current=result.tiles;setTiles(result.tiles)
+      }
+     }
     }
     // Hidden frames also renew their delay, avoiding a burst on tab return.
     schedule(index)
    },delay)
   }
-  shuffled(Array.from({length:TILE_COUNT},(_,i)=>i)).forEach((index,order)=>{
+  shuffled(Array.from({length:Math.min(TILE_COUNT,pool.length)},(_,i)=>i)).forEach((index,order)=>{
    schedule(index,1800+order*160+Math.random()*650)
   })
   return()=>{alive=false;timers.forEach(timer=>clearTimeout(timer));preloads.forEach(image=>{image.onload=null})}
  },[pool,paused])
- return <><div className={'memory-photo-backdrop '+(paused?'backdrop-paused':'')} aria-hidden="true"><div className="memory-photo-grid">{Array.from({length:COLUMN_COUNT},(_,column)=><div className={'memory-photo-column memory-photo-column-'+column} key={column}>{Array.from({length:TILE_COUNT/COLUMN_COUNT},(_,row)=>{
+ return <><div className={'memory-photo-backdrop '+(paused?'backdrop-paused':'')} aria-hidden="true"><div className="memory-photo-grid">{Array.from({length:COLUMN_COUNT},(_,column)=><div className={'memory-photo-column memory-photo-column-'+column} key={column}>{Array.from({length:tiles.length?Math.max(0,Math.ceil((tiles.length-column)/COLUMN_COUNT)):TILE_COUNT/COLUMN_COUNT},(_,row)=>{
   const i=row*COLUMN_COUNT+column
   return <div className={'memory-photo-tile tile-tone-'+i%4} data-photo-index={i} key={i}><CollagePhoto picture={tiles[i]}/></div>
  })}</div>)}</div><div className="memory-photo-veil"/><div className="memory-photo-vignette"/></div><button className="memory-motion-toggle" onClick={()=>setPaused(v=>!v)} aria-label={paused?'开启照片背景动态':'暂停照片背景动态'} aria-pressed={paused}>{paused?<Play size={13}/>:<Pause size={13}/>}<span>{paused?'播放回忆':'暂停回忆'}</span></button></>

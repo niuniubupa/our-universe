@@ -1,0 +1,35 @@
+/* Simple open book: flat pages, a fine spine and a few millimetres of paper. */
+.memory-journal{overflow-x:clip}
+.memory-journal .journal-book-scene{--journal-page-height:770px;perspective:1800px;padding:12px 0 22px;margin:0 7px;isolation:isolate}
+.journal-book.depth-book{display:grid;position:relative;grid-template-columns:1fr 1fr;border-radius:20px;background:var(--journal-paper);transform-style:preserve-3d;perspective:1800px;touch-action:pan-y;box-shadow:0 1px 0 var(--border),0 3px 0 -1px var(--journal-paper),0 4px 0 -1px var(--border),0 6px 0 -2px var(--journal-paper),0 7px 0 -2px var(--border),0 15px 28px -16px color-mix(in srgb,var(--ink) 25%,transparent)}
+.depth-book:after{left:calc(50% - 12px);width:24px;z-index:3;pointer-events:none;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--ink) 8%,transparent) 48%,color-mix(in srgb,var(--ink) 13%,transparent) 50%,transparent)}
+.depth-book .journal-leaf{height:var(--journal-page-height);box-sizing:border-box;border-radius:20px 5px 5px 20px}
+.journal-panel{min-width:0;position:relative;z-index:1;transform:none}
+.journal-panel-right .journal-leaf{border-radius:5px 20px 20px 5px}
+.journal-live-turn{position:absolute;top:0;bottom:0;width:50%;z-index:5;transform-style:preserve-3d;will-change:transform;transform:rotateY(var(--turn-angle));transition:transform var(--turn-duration) cubic-bezier(.22,.64,.3,1);pointer-events:none}
+.live-forward{left:50%;transform-origin:left center}.live-back{left:0;transform-origin:right center}
+.journal-turn-face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;border-radius:18px;box-shadow:0 4px 14px color-mix(in srgb,var(--ink) 12%,transparent)}
+.turn-face-front{transform:translateZ(.5px)}.turn-face-back{transform:rotateY(180deg) translateZ(.5px)}
+.live-forward .turn-face-front .journal-leaf,.live-back .turn-face-back .journal-leaf{border-radius:5px 20px 20px 5px}
+.journal-turn-shade{position:absolute;inset:0;pointer-events:none;transform:translateZ(1px);background:linear-gradient(90deg,var(--ink),transparent 70%);border-radius:18px;backface-visibility:hidden}
+.journal-leaf-snapshot .journal-handwriting{overflow:hidden}.journal-leaf-snapshot .journal-page-voices{display:none}
+.depth-book.is-grabbing,.depth-book.is-grabbing *{cursor:grabbing!important;user-select:none!important}
+.depth-book .journal-panel{cursor:grab}.depth-book button,.depth-book input,.depth-book audio,.depth-book .journal-handwriting{cursor:auto}
+.journal-drag-hint{text-align:center;font-size:10px;color:var(--muted);margin:23px 0 -18px;pointer-events:none}
+.memory-journal .journal-book-shadow{display:none}
+.depth-book .leaf-layout-photos .journal-photo-collage{flex:1;height:auto;min-height:280px;max-height:480px;margin-bottom:18px}
+.depth-book .leaf-layout-photos .journal-photo-collage.collage-3{grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+.depth-book .leaf-layout-writing .journal-handwriting{margin-top:18px;background:repeating-linear-gradient(transparent 0,transparent 27px,var(--journal-rule) 27px,var(--journal-rule) 28px)}
+.depth-book .leaf-layout-writing .journal-handwriting p{font-size:16px;line-height:28px}
+.journal-quiet-page{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;color:var(--muted);text-align:center;font-family:'Songti SC',serif;line-height:2;font-size:16px}
+@media(max-width:1100px){.memory-journal .journal-book-scene{--journal-page-height:750px}.depth-book .journal-leaf{padding:25px 24px 18px}}
+@media(max-width:760px){
+ .memory-journal .journal-book-scene{--journal-page-height:740px;padding:5px 0 22px;margin:0 3px}
+ .journal-book.depth-book{grid-template-columns:minmax(0,1fr);border-radius:16px}
+ .depth-book:after{left:0;width:9px;background:linear-gradient(90deg,color-mix(in srgb,var(--ink) 8%,transparent),transparent)}
+ .depth-book .journal-leaf{padding:24px 23px 18px;border-radius:16px!important}
+ .journal-live-turn{width:100%;left:0}.live-forward{transform-origin:left center}.live-back{transform-origin:right center}.journal-live-turn .turn-face-back{display:none}
+ .depth-book .leaf-layout-writing .journal-handwriting p{font-size:15px}
+ .journal-drag-hint{font-size:9px}
+}
+@media(prefers-reduced-motion:reduce){.journal-live-turn{visibility:hidden;transition:none}}

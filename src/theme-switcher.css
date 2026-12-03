@@ -1,0 +1,36 @@
+.theme-switcher{position:relative;flex-shrink:0;z-index:30;}
+.theme-switcher button{margin:0;}
+.sidebar .profile .theme-trigger,.theme-trigger{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:7px 9px;border:1px solid var(--border);border-radius:10px;background:var(--surface-pink);color:var(--ink);font-size:12px;white-space:nowrap;}
+.theme-trigger:hover,.theme-trigger[aria-expanded=true]{background:var(--candy);}
+.theme-popover{position:absolute;right:0;top:calc(100% + 15px);width:360px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 140px);overflow-y:auto;overscroll-behavior:contain;scrollbar-color:var(--accent) var(--surface-lime);padding:19px;background:var(--surface-lime);border:1px solid var(--border);border-radius:18px;box-shadow:0 14px 48px var(--theme-shadow);color:var(--ink);text-align:left;}
+.theme-popover header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin:0 0 17px;}
+.theme-popover header>div>span{display:block;font:700 8px/1.5 Arial,sans-serif;letter-spacing:.13em;color:var(--accent);}
+.theme-popover h2{font:650 19px/1.5 'Microsoft YaHei',sans-serif;margin:4px 0 0;color:var(--ink);}
+.theme-switcher .theme-close{margin:0;padding:4px;background:none;color:var(--ink);}
+.theme-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.theme-family-label{grid-column:1/-1;font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--muted);padding:7px 1px 0;border-top:1px solid var(--border);margin-top:4px;}
+.theme-family-label:first-child{margin-top:0;padding-top:0;border:0;}
+.theme-switcher .theme-option{display:block;padding:7px;border:1px solid transparent;border-radius:11px;background:var(--surface-blue);color:var(--ink);text-align:left;min-width:0;}
+.theme-switcher .theme-option:hover{border-color:var(--accent);}
+.theme-switcher .theme-option[aria-checked=true]{border:2px solid var(--accent);padding:6px;box-shadow:0 0 0 1px var(--accent);}
+.theme-preview{height:61px;position:relative;display:block;overflow:hidden;border-radius:6px;background:var(--preview-stage);}
+.theme-preview>i{position:absolute;left:0;right:0;top:0;height:10px;background:var(--preview-tertiary);}
+.theme-preview>b{position:absolute;left:7px;top:16px;width:29%;height:39px;border-radius:4px;background:var(--preview-primary);}
+.theme-preview>em{position:absolute;right:7px;top:16px;width:19%;height:23px;border-radius:4px;background:var(--preview-secondary);}
+.theme-preview>small{position:absolute;left:42%;top:23px;width:19%;height:29px;border:4px solid var(--preview-paper);border-bottom-width:8px;background:var(--preview-ink);rotate:-7deg;}
+.theme-preview>span{position:absolute;right:7px;bottom:6px;width:19%;height:12px;border-radius:3px;background:var(--preview-tertiary);}
+.theme-option-label{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:8px 2px 3px;}
+.theme-option-label strong{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;color:var(--ink);}
+.theme-option-note{display:block;font-size:9px;line-height:1.6;letter-spacing:0;color:var(--muted);margin:0 2px;}
+.theme-popover .theme-save-note{font-size:10px;line-height:1.8;color:var(--muted);margin:15px 0 0;}
+.theme-mobile{display:none;}
+@media(min-width:681px) and (max-width:1250px){.sidebar .profile .theme-trigger{padding:7px;}.sidebar .profile .theme-trigger>span{display:none;}}
+@media(max-width:680px){
+ .app-shell:has(.page-home) .topbar{display:flex;}
+ .theme-mobile{display:block;}
+ .topbar>div{gap:10px;}
+ .theme-trigger{min-height:32px;padding:5px 8px;font-size:11px;}
+ .theme-popover{position:fixed;top:53px;right:12px;width:350px;max-height:calc(100dvh - 140px);overflow-y:auto;overscroll-behavior:contain;}
+ .theme-option-note{font-size:9px;}
+}
+@media(min-width:681px) and (max-width:950px){.sidebar .profile>div:not(.theme-switcher){display:none;}.sidebar .brand small{display:none;}.sidebar .brand{font-size:13px;}.sidebar .nav-item{font-size:10px;padding:0 6px;}.sidebar .brand-symbol{width:29px;height:33px;}}

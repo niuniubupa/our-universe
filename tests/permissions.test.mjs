@@ -102,6 +102,11 @@ test('PostgreSQL enforces diary, membership, author and shared-wish permissions'
     await db.exec(await readFile(new URL('../supabase/migrations/011_fill_existing_photo_province.sql',import.meta.url),'utf8'));
     const locations=(await db.query('select province_code from public.photos order by id')).rows;
     assert.deepEqual(locations.map(row=>row.province_code),['320000','110000'],'Existing unspecified photos get Jiangsu while recorded locations stay unchanged');
+    const loginDefaults=await readFile(new URL('../supabase/migrations/014_login_gallery_default.sql',import.meta.url),'utf8');
+    await db.exec(loginDefaults);
+    assert.equal((await db.query('select count(*)::int as n from public.photos where deleted_at is null and not login_visible')).rows[0].n,0,'All active existing photos are allowed after the requested backfill');
+    assert.equal((await db.query("select column_default from information_schema.columns where table_schema='public' and table_name='photos' and column_name='login_visible'")).rows[0].column_default,'true','Future uploads default to allowed');
+    assert.equal((await db.query('select cover_photo_id from public.home_settings where id=1')).rows[0].cover_photo_id,null,'Legacy cover choice is cleared');
     await db.exec('rollback');
     await db.exec('begin; set local role anon;');
     await assert.rejects(db.query('select * from public.entries'), /permission denied/);

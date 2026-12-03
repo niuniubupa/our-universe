@@ -1,0 +1,21 @@
+.pet-courier{position:absolute;left:0;top:0;width:60px;height:90px;z-index:8;pointer-events:none;animation:pet-courier-route var(--pet-duration) ease-in-out both;}
+.pet-courier-body{position:absolute;inset:0;animation:pet-courier-hop .3s ease-in-out infinite alternate;}
+.pet-courier .romance-sticker-art{display:block;width:100%;height:100%;background-image:var(--decor-sheet);background-size:300% 200%;background-position:var(--sprite-x) var(--sprite-y);background-repeat:no-repeat;}
+.pet-courier-offer{animation:none;transform:translate(var(--pet-to-x),var(--pet-to-y));}
+.pet-courier-offer .pet-courier-body{animation:pet-courier-hop .6s ease-in-out infinite alternate;}
+.pet-carried-gift{position:absolute;width:29px;height:43px;right:-10px;top:31px;rotate:-20deg;}
+.decor-dog>.romance-sticker-art,.pet-courier[data-pet=dog]>.pet-courier-body>.romance-sticker-art{background-image:url('../public/assets/romance-dog-neutral.png');background-size:contain;background-position:center;}
+.pet-courier[data-pet=dog]>.pet-carried-gift{left:50%;right:auto;top:36%;translate:-50% 0;rotate:-12deg;}
+.pet-play.pet-courier-offer .pet-courier-body{animation:pet-play-tussle .22s ease-in-out infinite alternate;}
+.pet-play-stars{position:absolute;left:-8px;top:-10px;font-size:19px;color:var(--accent);white-space:nowrap;animation:pet-play-tussle .35s ease-in-out infinite alternate;}
+.decor-still .pet-courier,.decor-still .pet-courier *{animation-play-state:paused!important;}
+.romance-decor[data-page=home] .decor-wander{max-width:none;}
+.romance-decor[data-page=home] .wander-boy,.romance-decor[data-page=home] .wander-girl{width:clamp(96px,8vw,136px);}
+@keyframes pet-courier-route{from{transform:translate(var(--pet-from-x),var(--pet-from-y));}to{transform:translate(var(--pet-to-x),var(--pet-to-y));}}
+@keyframes pet-courier-hop{from{translate:0 0;rotate:-3deg;}to{translate:0 -6px;rotate:3deg;}}
+@keyframes pet-play-tussle{from{translate:-4px -3px;rotate:-10deg;}to{translate:4px 3px;rotate:10deg;}}
+@media(max-width:680px){.pet-courier{width:46px;height:69px;}.pet-carried-gift{width:23px;height:35px;top:23px;}.romance-decor[data-page=home] .wander-boy,.romance-decor[data-page=home] .wander-girl{width:64px;}}
+@media(prefers-reduced-motion:reduce){.pet-courier,.pet-courier *{animation:none!important;}}
+
+/* The person’s petting pose already contains the pet; avoid a second copy. */
+.pet-petting.pet-courier-offer .pet-courier-body{visibility:hidden;}

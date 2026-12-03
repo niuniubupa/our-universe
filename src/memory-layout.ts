@@ -11,7 +11,7 @@ export const COLLAGE_COUNT=referenceTiles.length
 export const JOURNEY_DURATION=15000
 export function collageSlot(index:number,compact=false):MemorySlot{
  const [left,top,width,height]=referenceTiles[index%referenceTiles.length]
- const scale=compact?1.6:1.8
+ const scale=compact?1.71:1.95
  return {x:(left+width/2-223)*scale,y:(top+height/2-207)*scale,width:width*scale,height:height*scale,tilt:0}
 }
 const fraction=(value:number)=>value-Math.floor(value)
