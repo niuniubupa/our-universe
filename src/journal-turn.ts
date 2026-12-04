@@ -7,6 +7,12 @@ export function mobileJournalSwipe(startX:number,startY:number,endX:number,endY:
  if(Math.abs(dx)<threshold||Math.abs(dx)<Math.abs(dy)*1.25)return null
  return dx<0?1:-1
 }
+export function mobileBookTurnProgress(startX:number,currentX:number,width:number,direction:1|-1){
+ return journalTurnProgress(startX,2*startX-currentX,width,direction,true)
+}
+export function mobileBookRelease(startX:number,startY:number,endX:number,endY:number,width:number,direction:1|-1){
+ return mobileJournalSwipe(startX,startY,endX,endY,width)===-direction
+}
 export function journalTurnFaces(base:number,step:number,direction:1|-1){
  return direction===1?{front:base+step-1,back:base+step,underLeft:step===1?base+1:base,underRight:base+step+(step===2?1:0)}
   :{front:base,back:base-1,underLeft:base-step,underRight:base+1}

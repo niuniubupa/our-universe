@@ -7,7 +7,7 @@ import {CachedImage} from './CachedImage'
 import {VoicePlayer} from './VoiceNotes'
 import {JournalVoiceProvider,JournalPhotoVoices} from './JournalVoices'
 import {buildScrapbook,type ScrapbookPage} from './scrapbook'
-import {journalTurnProgress,journalTurnFaces,mobileJournalSwipe} from './journal-turn'
+import {journalTurnProgress,journalTurnFaces,mobileBookTurnProgress,mobileBookRelease} from './journal-turn'
 import {photoMemoryText} from './journal-dedup'
 import type {PointerEvent as ReactPointerEvent,CSSProperties} from 'react'
 import './memory-journal.css'
@@ -26,16 +26,19 @@ export function MemoryJournal(props:Props){
  const [filter,setFilter]=useState('all'),[query,setQuery]=useState(''),[index,setIndex]=useState(0)
  const [turn,setTurn]=useState<{direction:1|-1;source:number;progress:number;dragging:boolean;duration:number}|null>(null),[reading,setReading]=useState<ScrapbookPage|null>(null)
  const gesture=useRef<{x:number;y:number;width:number;pointer:number;direction?:1|-1;progress:number;active:boolean}|null>(null)
+ const mobileSheets=useRef<{front:(ScrapbookPage|undefined)[];target:(ScrapbookPage|undefined)[]}|null>(null)
  const suppressClick=useRef(false)
  const timers=useRef<ReturnType<typeof setTimeout>[]>([])
  const single=useSinglePage(),step=2
  const [autoSeconds,setAutoSeconds]=useState(15),[autoPaused,setAutoPaused]=useState(false)
  const pages=useMemo(()=>allPages.filter(p=>(filter==='all'||(filter==='photo'?p.allPhotos.length>0:p.kind===filter))&&(!query.trim()||`${p.title} ${p.fullText} ${p.date}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))),[allPages,filter,query])
+ const livePages=useRef(pages);livePages.current=pages
  const pageSet=useRef(pages),pageAnchor=useRef('')
  let anchoredIndex=index
  if(pageSet.current!==pages){const found=pages.findIndex(p=>p.id===pageAnchor.current);if(found>=0)anchoredIndex=found;pageSet.current=pages}
  const base=Math.floor(Math.min(anchoredIndex,Math.max(0,pages.length-1))/step)*step
  useLayoutEffect(()=>{pageAnchor.current=pages[base]?.id||'';if(index!==base)setIndex(base)},[base,pages])
+ useEffect(()=>{if(!turn&&props.hasMore&&base+step*3>=pages.length)void props.requestMore?.()},[base,pages.length,Boolean(turn),props.hasMore])
  const autoEnded=base+step>=pages.length
  const autoMove=useRef(()=>{});autoMove.current=()=>move(1)
  useEffect(()=>{
@@ -47,7 +50,6 @@ export function MemoryJournal(props:Props){
    if(document.visibilityState!=='visible'||gesture.current||document.querySelector('[aria-modal="true"]')||Array.from(document.querySelectorAll<HTMLMediaElement>('audio,video')).some(audio=>!audio.paused&&!audio.ended)){
     timer=setTimeout(advance,1000);return
    }
-   if(props.hasMore&&base+step*2>=pages.length)void props.requestMore?.()
    autoMove.current()
   }
   const restart=()=>{clearTimeout(timer);if(document.visibilityState==='visible')timer=setTimeout(advance,autoSeconds*1000)}
@@ -56,21 +58,21 @@ export function MemoryJournal(props:Props){
  },[autoSeconds,autoPaused,autoEnded,base,step,pages,turn,reading,props.busy])
  useEffect(()=>{setIndex(0);setTurn(null);gesture.current=null;timers.current.forEach(clearTimeout);timers.current=[]},[filter,query])
  useEffect(()=>()=>timers.current.forEach(clearTimeout),[])
- useEffect(()=>{setTurn(null);gesture.current=null;timers.current.forEach(clearTimeout);timers.current=[]},[single,pages.length])
+ useEffect(()=>{setTurn(null);gesture.current=null;timers.current.forEach(clearTimeout);timers.current=[]},[single])
  function finishTurn(direction:1|-1,source:number,progress:number,commit:boolean){
-  if(single){if(commit)setIndex(source+direction*step);setTurn(null);timers.current=[setTimeout(()=>{suppressClick.current=false;timers.current=[]},200)];return}
-  const duration=Math.max(220,Math.round(920*Math.abs((commit?1:0)-progress)))
+  const duration=Math.max(220,Math.round((single?620:920)*Math.abs((commit?1:0)-progress)))
+  const targetId=single?mobileSheets.current?.target[0]?.id:undefined
   setTurn({direction,source,progress:commit?1:0,dragging:false,duration})
-  timers.current=[setTimeout(()=>{if(commit)setIndex(source+direction*step);setTurn(null);suppressClick.current=false;timers.current=[]},duration+35)]
+  timers.current=[setTimeout(()=>{if(commit){const target=targetId?livePages.current.findIndex(p=>p.id===targetId):-1;setIndex(target>=0?target:source+direction*step)}setTurn(null);mobileSheets.current=null;suppressClick.current=false;timers.current=[]},duration+35)]
  }
  function move(direction:1|-1){
-  if(direction===1&&props.hasMore&&base+step*3>=pages.length)void props.requestMore?.()
   const next=base+direction*step
   if(turn||next<0||next>=pages.length)return
-  if(single){setIndex(next);return}
+  if(single)captureMobile(base,direction)
   setTurn({direction,source:base,progress:0,dragging:true,duration:0})
   timers.current=[setTimeout(()=>finishTurn(direction,base,0,true),30)]
  }
+ function captureMobile(source:number,direction:1|-1){mobileSheets.current={front:[pages[source],pages[source+1]],target:[pages[source+direction*step],pages[source+direction*step+1]]}}
  function startDrag(e:ReactPointerEvent<HTMLDivElement>){
   if(turn||!e.isPrimary||e.button!==0)return
   const target=e.target as HTMLElement,button=target.closest('button')
@@ -84,24 +86,24 @@ export function MemoryJournal(props:Props){
   if(!g.active){
    if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){gesture.current=null;return}
    if(Math.abs(dx)<9||Math.abs(dx)<Math.abs(dy)*1.2)return
-   const direction:1|-1=dx<0?1:-1,next=base+direction*step
+   const direction:1|-1=single?(dx>0?1:-1):(dx<0?1:-1),next=base+direction*step
    if(next<0||next>=pages.length){gesture.current=null;return}
-   g.direction=direction;g.active=true;e.currentTarget.setPointerCapture(e.pointerId)
+   g.direction=direction;g.active=true;if(single)captureMobile(base,direction);e.currentTarget.setPointerCapture(e.pointerId)
   }
-  e.preventDefault();g.progress=journalTurnProgress(g.x,e.clientX,g.width,g.direction!,single)
-  if(!single)setTurn({direction:g.direction!,source:base,progress:g.progress,dragging:true,duration:0})
+  e.preventDefault();g.progress=single?mobileBookTurnProgress(g.x,e.clientX,g.width,g.direction!):journalTurnProgress(g.x,e.clientX,g.width,g.direction!,false)
+  setTurn({direction:g.direction!,source:base,progress:g.progress,dragging:true,duration:0})
  }
  function endDrag(e:ReactPointerEvent<HTMLDivElement>,cancel=false){
   const g=gesture.current;if(!g||g.pointer!==e.pointerId)return
   gesture.current=null
   if(g.active){
    suppressClick.current=true
-   const commit=single?mobileJournalSwipe(g.x,g.y,e.clientX,e.clientY,g.width)===g.direction:g.progress>=.22
+   const commit=single?mobileBookRelease(g.x,g.y,e.clientX,e.clientY,g.width,g.direction!):g.progress>=.22
    finishTurn(g.direction!,base,g.progress,!cancel&&commit)
   }
   if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)
  }
- const faces=turn?journalTurnFaces(turn.source,step,turn.direction):null
+ const faces=turn&&!single?journalTurnFaces(turn.source,step,turn.direction):null
  const first=pages[faces?.underLeft??base],second=pages[faces?.underRight??base+1]
  const front=faces?pages[faces.front]:undefined,back=faces?pages[faces.back]:undefined
  function leaf(page:ScrapbookPage|undefined,number:number,passive=false){
@@ -114,15 +116,19 @@ export function MemoryJournal(props:Props){
   <div className="journal-shelf"><div className="journal-filters" aria-label="手账内容">{[['all','整本回忆'],['photo','照片'],['diary','日记'],['letter','信件']].map(([value,label])=><button key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}</button>)}</div><label className="journal-search"><Search size={16}/><input type="search" aria-label="搜索手账" placeholder="找一个日子、一句想念" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
   {pages.length?<>
    {single&&autoControls}
-   {single&&<nav className="journal-mobile-navigation" aria-label="手机手动翻页"><button disabled={base===0} onClick={()=>move(-1)}><ChevronLeft size={18}/>上一组</button><span aria-live="polite">{Math.floor(base/step)+1} / {Math.ceil(pages.length/step)}</span><button disabled={base+step>=pages.length} onClick={()=>move(1)}>下一组<ChevronRight size={18}/></button></nav>}
+   {single&&<nav className="journal-mobile-navigation" aria-label="手机手动翻页"><button disabled={base===0||Boolean(turn)} onClick={()=>move(-1)}><ChevronLeft size={18}/>上一组</button><span aria-live="polite">{Math.floor(base/step)+1} / {Math.ceil(pages.length/step)}</span><button disabled={base+step>=pages.length||Boolean(turn)} onClick={()=>move(1)}>下一组<ChevronRight size={18}/></button></nav>}
    <section className={'journal-book-scene'+(single?' single-page':'')} aria-label="翻页回忆手账" tabIndex={0} onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==='ArrowRight'){e.preventDefault();move(1)}if(e.key==='ArrowLeft'){e.preventDefault();move(-1)}}}>
-    <div className="journal-book-shadow"/><div key={single?base:'desktop'} className={'journal-book depth-book'+(single?' mobile-spread':'')+(turn?.dragging?' is-grabbing':'')} aria-busy={Boolean(turn)} onPointerDown={startDrag} onPointerMove={drag} onPointerUp={e=>endDrag(e)} onPointerCancel={e=>endDrag(e,true)} onLostPointerCapture={e=>{if(gesture.current?.active)endDrag(e,true)}} onDragStart={e=>e.preventDefault()} onClickCapture={e=>{if(suppressClick.current){e.preventDefault();e.stopPropagation();suppressClick.current=false}}}>
+    <div className="journal-book-shadow"/><div key={single?base:'desktop'} className={'journal-book depth-book'+(single?' mobile-spread':'')+(single&&turn?' mobile-curl-active':'')+(turn?.dragging?' is-grabbing':'')} aria-busy={Boolean(turn)} onPointerDown={startDrag} onPointerMove={drag} onPointerUp={e=>endDrag(e)} onPointerCancel={e=>endDrag(e,true)} onLostPointerCapture={e=>{if(gesture.current?.active)endDrag(e,true)}} onDragStart={e=>e.preventDefault()} onClickCapture={e=>{if(suppressClick.current){e.preventDefault();e.stopPropagation();suppressClick.current=false}}}>
      {single&&<span className="journal-binding-ring" aria-hidden="true"/>}
      <div className="journal-panel journal-panel-left" inert={Boolean(turn)}>{leaf(first,(faces?.underLeft??base)+1)}</div>
      {(!single||second?.layout!=='keepsake')&&<div className="journal-panel journal-panel-right" inert={Boolean(turn)}>{leaf(second,(faces?.underRight??base+1)+1)}</div>}
+     {single&&turn&&mobileSheets.current&&<div className="mobile-book-turn" aria-hidden="true" inert style={{'--mobile-turn-angle':`${-turn.direction*180*turn.progress}deg`,'--mobile-turn-duration':`${turn.duration}ms`,'--mobile-turn-shade':Math.sin(turn.progress*Math.PI)*.32} as CSSProperties}>
+      <div className="mobile-turn-destination">{mobileSheets.current.target.map((page,i)=><div className={'journal-panel journal-panel-'+(i?'right':'left')} key={i}>{page?.layout==='keepsake'&&i===1?null:leaf(page,turn.source+turn.direction*step+i+1,true)}</div>)}</div>
+      <div className={'mobile-curl-sheet '+(turn.direction===1?'curl-right':'curl-left')}><div className="mobile-curl-front">{mobileSheets.current.front.map((page,i)=><div className={'journal-panel journal-panel-'+(i?'right':'left')} key={i}>{page?.layout==='keepsake'&&i===1?null:leaf(page,turn.source+i+1,true)}</div>)}<div className="mobile-curl-shade"/></div><div className="mobile-curl-back"><Heart size={25}/></div></div>
+     </div>}
      {!single&&turn&&<div className={'journal-live-turn '+(turn.direction===1?'live-forward':'live-back')} aria-hidden="true" inert style={{'--turn-angle':`${turn.direction*180*turn.progress*-1}deg`,'--turn-duration':`${turn.duration}ms`} as CSSProperties}><div className="journal-turn-face turn-face-front">{leaf(front,(faces?.front??0)+1,true)}</div><div className="journal-turn-face turn-face-back">{leaf(back,(faces?.back??0)+1,true)}</div><div className="journal-turn-shade" style={{opacity:Math.sin(turn.progress*Math.PI)*.25}}/></div>}
     </div>
-    <p className="journal-drag-hint">{single?'照片与文字上下展示 · 左右滑动切换回忆':'拖动书页边缘翻页 · 也可使用下方箭头'}</p>
+    <p className="journal-drag-hint">{single?'向右拖动书页翻到下一组 · 向左拖回上一组':'拖动书页边缘翻页 · 也可使用下方箭头'}</p>
    </section>
    <nav className="journal-pagination" aria-label="手账翻页"><button aria-label="上一页" disabled={base===0||Boolean(turn)} onClick={()=>move(-1)}><ChevronLeft size={19}/></button><div aria-live="polite"><strong>{base+1}{second?` — ${base+2}`:''}</strong><span> / {pages.length} 页</span></div><button aria-label="下一页" disabled={base+step>=pages.length||Boolean(turn)} onClick={()=>move(1)}><ChevronRight size={19}/></button></nav>
    {!single&&autoControls}

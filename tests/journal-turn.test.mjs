@@ -34,3 +34,17 @@ test('phone swipes work on narrow and wide screens, keep vertical scrolling and 
   assert.equal(mobileJournalSwipe(160,200,100,260,width),null);
  }
 });
+
+import {mobileBookTurnProgress,mobileBookRelease} from '../src/journal-turn.ts';
+test('phone book follows the finger to the right for next spread, reverses and springs back on short or vertical gestures',()=>{
+ assert.equal(mobileBookTurnProgress(50,50,400,1),0);
+ assert.equal(mobileBookTurnProgress(50,200,400,1),.5);
+ assert.equal(mobileBookTurnProgress(50,500,400,1),1);
+ assert.equal(mobileBookTurnProgress(50,25,400,1),0);
+ assert.equal(mobileBookTurnProgress(300,150,400,-1),.5);
+ assert.equal(mobileBookRelease(50,100,200,105,400,1),true);
+ assert.equal(mobileBookRelease(300,100,150,105,400,-1),true);
+ assert.equal(mobileBookRelease(50,100,60,105,400,1),false);
+ assert.equal(mobileBookRelease(50,100,200,350,400,1),false);
+ assert.equal(mobileBookRelease(50,100,25,100,400,1),false);
+});

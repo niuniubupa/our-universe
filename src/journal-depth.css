@@ -63,3 +63,25 @@
  .journal-book.mobile-spread,.journal-book.mobile-spread .journal-handwriting{touch-action:pan-y pinch-zoom}
  .mobile-spread>.journal-panel:first-of-type .journal-leaf{padding-top:34px!important}
 }
+
+/* Phone: the complete vertical spread follows the finger around its binding. */
+@media(max-width:760px){
+ .journal-book.depth-book.mobile-spread{perspective:1500px;animation:none;transform-style:preserve-3d}
+ .mobile-curl-active>.journal-panel{visibility:hidden}
+ .mobile-book-turn{position:absolute;inset:0;z-index:5;pointer-events:none;perspective:1500px;transform-style:preserve-3d}
+ .mobile-turn-destination{position:absolute;inset:0;overflow:hidden;border-radius:16px;background:var(--journal-paper)}
+ .mobile-curl-sheet{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform;transform:rotateY(var(--mobile-turn-angle));transition:transform var(--mobile-turn-duration) cubic-bezier(.22,.64,.3,1)}
+ .mobile-curl-sheet.curl-right{transform-origin:right center}.mobile-curl-sheet.curl-left{transform-origin:left center}
+ .mobile-curl-front,.mobile-curl-back{position:absolute;inset:0;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:16px;background:var(--journal-paper);box-shadow:0 5px 22px #0003}
+ .mobile-curl-front{transform:translateZ(.6px)}
+ .mobile-curl-back{transform:rotateY(180deg) translateZ(.6px);display:grid;place-items:center;color:var(--muted);background-image:linear-gradient(90deg,#0001,transparent 15%,transparent 85%,#0001),radial-gradient(var(--journal-rule) .7px,transparent .7px);background-size:auto,17px 17px}
+ .mobile-curl-shade{position:absolute;inset:0;opacity:var(--mobile-turn-shade);background:linear-gradient(90deg,#0008,transparent 28%,#0002);pointer-events:none}
+ .curl-left .mobile-curl-shade{background:linear-gradient(270deg,#0008,transparent 28%,#0002)}
+ .mobile-book-turn .journal-leaf{height:auto;min-height:0;overflow:visible;padding:34px 20px 22px!important;border-radius:16px!important}
+ .mobile-book-turn .journal-panel-right .journal-leaf{padding-top:22px!important}
+ .mobile-book-turn .journal-panel-left:has(.leaf-layout-photos)+.journal-panel-right .journal-leaf-meta,.mobile-book-turn .journal-panel-left:has(.leaf-layout-photos)+.journal-panel-right .journal-leaf-title,.mobile-book-turn .journal-panel-left:has(.leaf-layout-photos) .journal-leaf-footer{display:none}
+ .mobile-book-turn .journal-leaf-snapshot .journal-handwriting{overflow:visible}
+ .mobile-curl-active .journal-binding-ring{z-index:9}
+ .mobile-curl-sheet .journal-leaf-footer{visibility:hidden}
+}
+@media(prefers-reduced-motion:reduce){.mobile-curl-sheet{transition:none}.mobile-curl-shade{display:none}}
