@@ -66,3 +66,19 @@ test('fast scrolling cancels queued downloads for images that have already unmou
  const release=s.cache.retain(source('b')),second=s.cache.get(source('b'));release();finish();await first;await second;
  assert.equal(calls.length,1);await s.cache.flush();
 });
+
+test('fresh login preserves only the returning account cache, without allowing anonymous reads',async()=>{
+ const s=setup();s.cache.setOwner('a');await s.cache.get(source());await s.cache.flush();
+ const returning=new PhotoPreviewCache(s.options);
+ assert.equal(await returning.get(source()),source(),'No cached private blob before login');
+ assert.equal(s.calls(),1);
+ // Another account left on disk must not survive the verified account selection.
+ await s.options.storage.open('our-universe-previews-v1-other');
+ returning.setOwner('a');await returning.get(source('abc','new-login'));await returning.flush();
+ assert.equal(s.calls(),1,'Same account reuses its persisted preview after a fresh login');
+ assert.deepEqual(await s.options.storage.keys(),['our-universe-previews-v1-a']);
+ returning.setOwner('b');await returning.flush();
+ assert.deepEqual(await s.options.storage.keys(),[],'Explicit account switch clears prior previews');
+ returning.setOwner(null);await returning.flush();
+ assert.deepEqual(await s.options.storage.keys(),[]);
+});

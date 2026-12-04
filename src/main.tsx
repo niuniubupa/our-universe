@@ -1,3 +1,4 @@
+import {EntranceGate} from './EntranceCover'
 import {useMediaLibrary} from './useMediaLibrary'
 import {LibraryBrowser} from './LibraryBrowser'
 import {retainedPhotoIndex} from './viewer-selection'
@@ -100,7 +101,7 @@ function App() {
   useEffect(() => {
     // INITIAL_SESSION is emitted by this subscription. A second asynchronous
     // getSession() can race with account switching and restore the prior user.
-    const { data } = supabase.auth.onAuthStateChange((_event, current) => { reads.current.setOwner(current?.user.id); setPhotoCacheOwner(current?.user.id || null); currentUserId.current = current?.user.id; setSession(current); setInitializing(false) })
+    const { data } = supabase.auth.onAuthStateChange((_event, current) => { reads.current.setOwner(current?.user.id); if(current?.user.id || currentUserId.current)setPhotoCacheOwner(current?.user.id || null); currentUserId.current = current?.user.id; setSession(current); setInitializing(false) })
     return () => data.subscription.unsubscribe()
   }, [])
 
@@ -373,10 +374,10 @@ function SettingsPanel({ userId, title, brandSubtitle, brandSubtitleReady, start
     setBusy(true)
     try { const { error } = row.table==='photos'?await supabase.rpc('set_photo_archived',{photo_id:row.id,archived:false}):await supabase.from(row.table).update({deleted_at:null}).eq('id',row.id).select('id').single(); if (error) throw error; setTrash(rows => rows.filter(r => r.id !== row.id)); onRestore() } catch (e) { onError(explain(e)) } finally { setBusy(false) }
   }
-  return <><DecorationSettings/><section className="panel settings-panel"><h2>我们的故事，从这里开始</h2><form onSubmit={save}><label>小家的名字<input name="title" defaultValue={title} maxLength={30} required/></label><label>名字下方的小字<input name="brand_subtitle" defaultValue={brandSubtitle} maxLength={60} placeholder="留空则隐藏小字"/></label><label>封面上想说的话<input name="cover_line" defaultValue={coverLine} maxLength={120} placeholder="遇见你之后，平凡的日子也有了名字。"/></label><label>我的昵称<input name="name" defaultValue={me.display_name} maxLength={20} required/></label><label>在一起的日期<input name="date" type="date" max={today()} defaultValue={startDate}/></label><button className="button" disabled={busy}>{saved ? <><Check size={17}/> 已保存</> : '保存设置'}</button></form></section><section className="panel settings-panel"><h2>照片缓存</h2><p>看过的预览图会自动缓存到当前浏览器，首页、相册和地图可以共用。磁盘最多保留 400 张、100MB，内存最多保留 64 张、24MB，有效期 7 天；退出或切换账号会清理。原图下载不缓存。</p><button className="button secondary" disabled={busy} onClick={async()=>{setBusy(true);try{await clearPhotoCache();setCacheCleared(true)}catch(e){onError(explain(e))}finally{setBusy(false)}}}>{cacheCleared?'缓存已清理':'清理照片缓存'}</button></section><section className="panel settings-panel"><h2>回收站</h2><p>双方的照片都可在这里恢复；日记、心愿和纪念日显示自己创建的内容。照片及语音原文件仍保留。</p><button className="button secondary" disabled={busy} onClick={() => void viewTrash()}>查看我的回收站</button>{trash.map(row => <div className="trash-row" key={row.id}><span>{row.label}</span><button disabled={busy} onClick={() => void restore(row)}>恢复</button></div>)}</section></>
+  return <><DecorationSettings/><section className="panel settings-panel"><h2>我们的故事，从这里开始</h2><form onSubmit={save}><label>小家的名字<input name="title" defaultValue={title} maxLength={30} required/></label><label>名字下方的小字<input name="brand_subtitle" defaultValue={brandSubtitle} maxLength={60} placeholder="留空则隐藏小字"/></label><label>封面上想说的话<input name="cover_line" defaultValue={coverLine} maxLength={120} placeholder="遇见你之后，平凡的日子也有了名字。"/></label><label>我的昵称<input name="name" defaultValue={me.display_name} maxLength={20} required/></label><label>在一起的日期<input name="date" type="date" max={today()} defaultValue={startDate}/></label><button className="button" disabled={busy}>{saved ? <><Check size={17}/> 已保存</> : '保存设置'}</button></form></section><section className="panel settings-panel"><h2>照片缓存</h2><p>看过的预览图会自动缓存到当前浏览器，首页、相册和地图可以共用。磁盘最多保留 400 张、100MB，内存最多保留 64 张、24MB，有效期 7 天；重新打开后需再次登录，同一账号仍可使用未过期缓存；手动退出或切换账号会清理。原图下载不缓存。</p><button className="button secondary" disabled={busy} onClick={async()=>{setBusy(true);try{await clearPhotoCache();setCacheCleared(true)}catch(e){onError(explain(e))}finally{setBusy(false)}}}>{cacheCleared?'缓存已清理':'清理照片缓存'}</button></section><section className="panel settings-panel"><h2>回收站</h2><p>双方的照片都可在这里恢复；日记、心愿和纪念日显示自己创建的内容。照片及语音原文件仍保留。</p><button className="button secondary" disabled={busy} onClick={() => void viewTrash()}>查看我的回收站</button>{trash.map(row => <div className="trash-row" key={row.id}><span>{row.label}</span><button disabled={busy} onClick={() => void restore(row)}>恢复</button></div>)}</section></>
 }
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>)
+createRoot(document.getElementById('root')!).render(<React.StrictMode><EntranceGate><App/></EntranceGate></React.StrictMode>)
 
 
 

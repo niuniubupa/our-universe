@@ -21,12 +21,12 @@ export class PhotoPreviewCache{
  private options:Required<Omit<Options,'storage'>>&Pick<Options,'storage'>
  constructor(options:Options={}){this.options={fetcher:fetch,createURL:blob=>URL.createObjectURL(blob),revokeURL:url=>URL.revokeObjectURL(url),now:Date.now,maxBytes:100*1024*1024,maxEntries:400,maxMemoryBytes:24*1024*1024,maxMemoryEntries:64,concurrency:4,...options}}
  subscribe(listener:()=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener)}}
- setOwner(owner:string|null){if(this.owner===owner)return;const previous=this.owner;this.owner=owner||undefined;this.reset();if(previous!==undefined || !owner)this.clearing=this.purge();this.notify()}
+ setOwner(owner:string|null){if(this.owner===owner)return;const previous=this.owner;this.owner=owner||undefined;this.reset();this.clearing=this.purge(previous===undefined && owner?PREFIX+owner:undefined);this.notify()}
  private reset(){this.epoch++;for(const controller of this.controllers)controller.abort();this.controllers.clear();for(const item of this.memory.values())this.options.revokeURL(item.url);this.memory.clear();this.pins.clear();this.pending.clear();this.diskUsage.clear()}
  private notify(){for(const listener of this.listeners)listener()}
  retain(source:string){const key=previewKey(source),epoch=this.epoch;if(key)this.pins.set(key,(this.pins.get(key)||0)+1);return()=>{if(!key||epoch!==this.epoch)return;const count=(this.pins.get(key)||0)-1;if(count>0)this.pins.set(key,count);else this.pins.delete(key)}}
  async clear(){this.reset();this.clearing=this.purge();this.notify();await this.clearing}
- private purge(){this.writes=this.writes.catch(()=>{}).then(async()=>{try{const names=await this.options.storage?.keys();await Promise.all((names||[]).filter(name=>name.startsWith(PREFIX)).map(name=>this.options.storage!.delete(name)))}catch{/* Private browsing may disable storage. */}});return this.writes}
+ private purge(keep?:string){this.writes=this.writes.catch(()=>{}).then(async()=>{try{const names=await this.options.storage?.keys();await Promise.all((names||[]).filter(name=>name.startsWith(PREFIX)&&name!==keep).map(name=>this.options.storage!.delete(name)))}catch{/* Private browsing may disable storage. */}});return this.writes}
  peek(source:string){const key=previewKey(source);return key && this.owner?this.memory.get(key)?.url:undefined}
  get(source:string):Promise<string>{
   const key=previewKey(source)

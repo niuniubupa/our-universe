@@ -14,6 +14,8 @@ export async function clearPhotoCache(){signedPreviews.clear();await previewCach
 export const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL || 'https://clbmvqhojjuqlkezxrtv.supabase.co',
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_1cZJTMWbytQQqwrH9fdshg_GjE2EJV0',
+  // Keep authentication in this page only; preview bytes remain separately cached.
+  {auth:{persistSession:false}},
 )
 export type Member = { id: string; display_name: string; slot: number }
 export type Entry = { photo_ids?: string[]; journal_type?: 'diary'|'letter'; id: string; owner_id: string; kind: 'diary' | 'wish' | 'anniversary'; title: string; content: string; event_date: string | null; private: boolean; done: boolean; created_at: string }
