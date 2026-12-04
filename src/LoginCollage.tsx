@@ -8,13 +8,15 @@ type Picture=LoginPicture
 const TILE_COUNT=48
 const COLUMN_COUNT=6
 function CollagePhoto({ picture }: { picture?: Picture }) {
+ const slot=useRef<HTMLDivElement>(null),[visible,setVisible]=useState(false)
+ useEffect(()=>{const el=slot.current;if(!el)return;const observer=new IntersectionObserver(rows=>setVisible(rows.some(row=>row.isIntersecting)),{rootMargin:'200px'});observer.observe(el);return()=>observer.disconnect()},[])
  const [current,setCurrent]=useState<Picture>()
  const [incoming,setIncoming]=useState<Picture>()
  const [ratio,setRatio]=useState<number>()
  const [blending,setBlending]=useState(false)
  const currentRef=useRef<Picture | undefined>(undefined)
  useEffect(()=>{
-  if(!picture)return
+  if(!picture||!visible)return
   let alive=true
   let firstFrame=0,secondFrame=0
   let finish:ReturnType<typeof setTimeout> | undefined
@@ -39,9 +41,9 @@ function CollagePhoto({ picture }: { picture?: Picture }) {
   // Keep the existing photo if a replacement cannot load.
   image.src=picture.url
   return()=>{alive=false;image.onload=null;clearTimeout(finish);cancelAnimationFrame(firstFrame);cancelAnimationFrame(secondFrame)}
- },[picture?.id,picture?.url])
- if(!current)return <div className="memory-photo-placeholder"><span/><Heart size={28}/></div>
- return <div className="memory-photo-frame" style={{aspectRatio:ratio}}>
+ },[picture?.id,picture?.url,visible])
+ if(!current)return <div ref={slot} className="memory-photo-placeholder"><span/><Heart size={28}/></div>
+ return <div ref={slot} className="memory-photo-frame" style={{aspectRatio:ratio}}>
   <img className="memory-photo-current" src={current.url} alt="" decoding="async"/>
   {incoming && <div className={'memory-photo-incoming '+(blending?'is-blending':'')}><img src={incoming.url} alt="" decoding="async"/></div>}
  </div>
@@ -73,12 +75,18 @@ export function LoginCollage({ onMotionChange }: { onMotionChange?: (paused: boo
   let alive=true
   // Preload replacements; each frame has its own independently renewed timer.
   const ready=new Map<string,number>()
-  const preloads=pool.map(photo=>{
-   const image=new Image()
-   image.onload=()=>{if(alive)ready.set(photo.id,image.naturalWidth/image.naturalHeight)}
-   image.src=photo.url
-   return image
-  })
+  let workers=0
+  const failed=new Set<string>()
+  const cancelLoads=new Set<()=>void>()
+  function warm(){
+   if(!alive||document.hidden||workers>=2||pool.filter(p=>ready.has(p.id)&&!seen.current.has(p.id)).length>=10)return
+   const next=pool.find(p=>!ready.has(p.id)&&!warming.has(p.id)&&!failed.has(p.id)&&!seen.current.has(p.id))||pool.find(p=>!ready.has(p.id)&&!warming.has(p.id)&&!failed.has(p.id))
+   if(!next)return
+   warming.add(next.id);workers++
+   void new Promise<void>(resolve=>{const image=new Image();let timer:ReturnType<typeof setTimeout>;const done=()=>{clearTimeout(timer);image.onload=null;image.onerror=null;cancelLoads.delete(done);resolve()};cancelLoads.add(done);image.onload=()=>{if(alive)ready.set(next.id,image.naturalWidth/image.naturalHeight);done()};image.onerror=()=>{failed.add(next.id);done()};timer=setTimeout(()=>{failed.add(next.id);done()},15000);image.src=next.url}).finally(()=>{workers--;warming.delete(next.id)})
+  }
+  const warming=new Set<string>()
+  const warmTimer=setInterval(()=>{warm();warm()},1000);warm();warm()
   const timers:Array<ReturnType<typeof setTimeout>>=[]
   function schedule(index:number,delay=3000+Math.random()*4000){
    timers[index]=setTimeout(()=>{
@@ -109,7 +117,7 @@ export function LoginCollage({ onMotionChange }: { onMotionChange?: (paused: boo
   shuffled(Array.from({length:Math.min(TILE_COUNT,pool.length)},(_,i)=>i)).forEach((index,order)=>{
    schedule(index,1800+order*160+Math.random()*650)
   })
-  return()=>{alive=false;timers.forEach(timer=>clearTimeout(timer));preloads.forEach(image=>{image.onload=null})}
+  return()=>{alive=false;timers.forEach(timer=>clearTimeout(timer));clearInterval(warmTimer);cancelLoads.forEach(done=>done())}
  },[pool,paused])
  return <><div className={'memory-photo-backdrop '+(paused?'backdrop-paused':'')} aria-hidden="true"><div className="memory-photo-grid">{Array.from({length:COLUMN_COUNT},(_,column)=><div className={'memory-photo-column memory-photo-column-'+column} key={column}>{Array.from({length:tiles.length?Math.max(0,Math.ceil((tiles.length-column)/COLUMN_COUNT)):TILE_COUNT/COLUMN_COUNT},(_,row)=>{
   const i=row*COLUMN_COUNT+column

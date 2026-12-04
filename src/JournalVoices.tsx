@@ -31,7 +31,7 @@ export function JournalVoiceProvider({photos,children}:{photos:Photo[];children:
     if(!response.ok)throw new Error('voice unavailable')
     const bytes=await response.arrayBuffer();if(bytes.byteLength!==note.size)throw new Error('incomplete voice')
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),byte=>byte.toString(16).padStart(2,'0')).join('')
-    hashes.current.set(note.id,hash);return hash
+    hashes.current.set(note.id,hash);if(hashes.current.size>100)hashes.current.delete(hashes.current.keys().next().value!);return hash
    })
    const key=(note:JournalVoice)=>JSON.stringify([dates.get(note.photo_id),note.owner_id,note.size,note.duration,note.content_type,hashes.current.get(note.id)])
    const canonical=new Map(unique.filter(note=>hashes.current.has(note.id)).map(note=>[key(note),note]))

@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import {validMediaUpload,isVideoType} from '../_shared/media-files.ts'
 import { objectKey, signedRead, uploadPolicy } from '../_shared/oss.mjs'
 
 const origins = (Deno.env.get('ALLOWED_ORIGINS') || 'https://niuniubupa.github.io').split(',').map(v => v.trim())
@@ -30,20 +31,20 @@ Deno.serve(async request => {
     if (!config.secret || !config.accessKey) return reply({ error: '请先在后台设置 OSS 访问密钥' }, 503)
     const body = await request.json()
     if (body.action === 'upload') {
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(body.contentType) || !Number.isInteger(body.size) || body.size < 1 || body.size > 20971520 || !Number.isInteger(body.previewSize) || body.previewSize < 1 || body.previewSize > 4194304) return reply({ error: '照片格式或大小不符合要求' }, 400)
+      if (!validMediaUpload(body.contentType,body.size,body.previewSize,body.duration)) return reply({error:'格式或大小不符合要求：照片最多20MB；视频最多100MB、10分钟'},400)
       const id = body.id || crypto.randomUUID()
       // Validate IDs and always resolve retries through caller-scoped RLS.
       objectKey(user.id, id, 'original')
       if (body.id) {
-        const { data: existing, error } = await client.from('photos').select('id,content_type,size,preview_size').eq('id', id).eq('owner_id', user.id).is('deleted_at', null).single()
+        const { data: existing, error } = await client.from('photos').select('id,content_type,size,preview_size,duration').eq('id', id).eq('owner_id', user.id).is('deleted_at', null).single()
         if (error || !existing) return reply({ error: '无法重试：记录不存在或不属于当前账号' }, 403)
-        if (existing.content_type !== body.contentType || existing.size !== body.size || existing.preview_size !== body.previewSize) return reply({ error: '重试文件与原始上传记录不匹配' }, 409)
+        if (existing.content_type !== body.contentType || existing.size !== body.size || existing.preview_size !== body.previewSize || isVideoType(body.contentType)&&Math.abs(existing.duration-body.duration)>.05) return reply({ error: '重试文件与原始上传记录不匹配' }, 409)
       } else {
-        const { error } = await client.from('photos').insert({ id, owner_id: user.id, caption: String(body.caption || '').slice(0,200), content_type: body.contentType, size: body.size, preview_size: body.previewSize })
+        const { error } = await client.from('photos').insert({ id, owner_id: user.id, caption: String(body.caption || '').slice(0,200), content_type: body.contentType, size: body.size, preview_size: body.previewSize, ...(isVideoType(body.contentType)?{duration:body.duration}:{}) })
         if (error) throw error
       }
-      const original = await uploadPolicy(config, objectKey(user.id, id, 'original'), body.contentType, body.size)
-      const preview = await uploadPolicy(config, objectKey(user.id, id, 'preview'), 'image/webp', body.previewSize)
+      const original = await uploadPolicy(config, objectKey(user.id, id, 'original'), body.contentType, body.size, Date.now(), isVideoType(body.contentType)?900000:120000)
+      const preview = await uploadPolicy(config, objectKey(user.id, id, 'preview'), 'image/webp', body.previewSize, Date.now(), isVideoType(body.contentType)?900000:120000)
       return reply({ id, original, preview })
     }
     if (body.action === 'finalize') {
@@ -75,9 +76,9 @@ Deno.serve(async request => {
     }
     if (body.action === 'read') {
       if (!Array.isArray(body.ids) || !body.ids.length || body.ids.length > 100 || body.ids.some((id: unknown) => typeof id !== 'string')) return reply({ error: '无效的照片请求' }, 400)
-      const { data, error } = await client.from('photos').select('id,owner_id').in('id', body.ids).eq('ready', true).is('deleted_at', null)
+      const { data, error } = await client.from('photos').select('id,owner_id,content_type').in('id', body.ids).eq('ready', true).is('deleted_at', null)
       if (error) throw error
-      const urls = Object.fromEntries(await Promise.all(data.map(async photo => [photo.id, await signedRead(config, objectKey(photo.owner_id, photo.id, body.original === true ? 'original' : 'preview'))])))
+      const urls = Object.fromEntries(await Promise.all(data.map(async photo => [photo.id, await signedRead(config, objectKey(photo.owner_id, photo.id, body.original === true ? 'original' : 'preview'), 'GET', Date.now(), body.original===true&&isVideoType(photo.content_type)?900:300,body.original!==true&&body.thumbnail===true?'image/resize,m_lfit,w_480,h_480/format,webp':'')])))
       return reply({ urls })
     }
     return reply({ error: '未知操作' }, 400)

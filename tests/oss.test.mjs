@@ -26,3 +26,10 @@ test('object paths reject traversal and unrecognized variants', () => {
   assert.throws(() => objectKey('../secret',id,'preview'));
   assert.throws(() => objectKey(id,id,'../../original'));
 });
+
+test('thumbnail processing is part of the signed resource, never appended after signing',async()=>{
+ const process='image/resize,m_lfit,w_480,h_480/format,webp',key='couple/test/preview';
+ const url=new URL(await signedRead(config,key,'GET',0,300,process));assert.equal(url.searchParams.get('x-oss-process'),process);
+ assert.equal(url.searchParams.get('Signature'),createHmac('sha1',config.secret).update(`GET\n\n\n300\n/test-bucket/${key}?x-oss-process=${process}`).digest('base64'));
+ assert.notEqual(url.searchParams.get('Signature'),new URL(await signedRead(config,key,'GET',0)).searchParams.get('Signature'));
+});

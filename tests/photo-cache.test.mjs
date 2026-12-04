@@ -46,7 +46,23 @@ test('clearing while a mounted view reloads cannot reuse the old persistent byte
  let reload;s.cache.subscribe(()=>{reload=s.cache.get(source())});await s.cache.clear();await reload;
  assert.equal(s.calls(),2,'Fresh download waits until the old disk cache is removed');await s.cache.flush();
 });
-test('cache downloads use at most six concurrent requests',async()=>{
+test('cache downloads use at most four concurrent requests',async()=>{
  let active=0,peak=0;const s=setup({fetcher:async()=>{active++;peak=Math.max(peak,active);await new Promise(resolve=>setTimeout(resolve,2));active--;return new Response('photo',{headers:{'Content-Type':'image/webp'}})}});s.cache.setOwner('a');
- await Promise.all(Array.from({length:20},(_,i)=>s.cache.get(source(i.toString(16)))));assert.equal(peak,6);await s.cache.flush();
+ await Promise.all(Array.from({length:20},(_,i)=>s.cache.get(source(i.toString(16)))));assert.equal(peak,4);await s.cache.flush();
+});
+
+test('LRU frees unmounted previews without revoking pinned photos or mixing thumbnail variants',async()=>{
+ const s=setup({maxMemoryEntries:2});s.cache.setOwner('a');const release=s.cache.retain(source('a'));
+ const a=await s.cache.get(source('a')),b=await s.cache.get(source('b'));await s.cache.get(source('c'));
+ assert.ok(!s.revoked.includes(a));assert.ok(s.revoked.includes(b));
+ release();await s.cache.get(source('d'));assert.ok(s.revoked.includes(a));
+ const thumb=source('a')+'&x-oss-process='+encodeURIComponent('image/resize,m_lfit,w_480,h_480/format,webp');assert.notEqual(previewKey(thumb),previewKey(source('a')));
+ assert.equal(previewKey(thumb.replace('w_480','w_999')),null);
+});
+
+test('fast scrolling cancels queued downloads for images that have already unmounted',async()=>{
+ let finish;const calls=[];const s=setup({concurrency:1,fetcher:async url=>{calls.push(url);if(calls.length===1)await new Promise(resolve=>{finish=resolve});return new Response('photo',{headers:{'Content-Type':'image/webp'}})}});s.cache.setOwner('a');
+ const first=s.cache.get(source('a'));await new Promise(resolve=>setTimeout(resolve,0));
+ const release=s.cache.retain(source('b')),second=s.cache.get(source('b'));release();finish();await first;await second;
+ assert.equal(calls.length,1);await s.cache.flush();
 });

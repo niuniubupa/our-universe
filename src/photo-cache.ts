@@ -1,11 +1,12 @@
 const PREFIX='our-universe-previews-v1-'
 const MAX_AGE=7*86400000
 export function previewKey(source:string){
- try{const url=new URL(source);return url.protocol==='https:' && url.hostname==='our-universe-photos-us.oss-cn-shanghai.aliyuncs.com' && /^\/couple\/[\da-f-]+\/[\da-f-]+\/preview$/.test(url.pathname)?url.origin+url.pathname:null}catch{return null}
+ try{const url=new URL(source);if(url.protocol!=='https:'||url.hostname!=='our-universe-photos-us.oss-cn-shanghai.aliyuncs.com'||!/^\/couple\/[\da-f-]+\/[\da-f-]+\/preview$/.test(url.pathname))return null;const process=url.searchParams.get('x-oss-process');if(process&&process!=='image/resize,m_lfit,w_480,h_480/format,webp')return null;return url.origin+url.pathname+(process?'?variant=480':'')}catch{return null}
 }
-type Options={storage?:CacheStorage;fetcher?:typeof fetch;createURL?:(blob:Blob)=>string;revokeURL?:(url:string)=>void;now?:()=>number;maxBytes?:number;maxEntries?:number}
+type Options={storage?:CacheStorage;fetcher?:typeof fetch;createURL?:(blob:Blob)=>string;revokeURL?:(url:string)=>void;now?:()=>number;maxBytes?:number;maxEntries?:number;maxMemoryBytes?:number;maxMemoryEntries?:number;concurrency?:number}
 // Preview bytes only. Neither signing credentials nor original files are persisted.
 export class PhotoPreviewCache{
+ private pins=new Map<string,number>()
  private owner:string|undefined
  private epoch=0
  private memory=new Map<string,{url:string;size:number}>()
@@ -18,11 +19,12 @@ export class PhotoPreviewCache{
  private waiters:Array<()=>void>=[]
  private listeners=new Set<()=>void>()
  private options:Required<Omit<Options,'storage'>>&Pick<Options,'storage'>
- constructor(options:Options={}){this.options={fetcher:fetch,createURL:blob=>URL.createObjectURL(blob),revokeURL:url=>URL.revokeObjectURL(url),now:Date.now,maxBytes:80*1024*1024,maxEntries:200,...options}}
+ constructor(options:Options={}){this.options={fetcher:fetch,createURL:blob=>URL.createObjectURL(blob),revokeURL:url=>URL.revokeObjectURL(url),now:Date.now,maxBytes:100*1024*1024,maxEntries:400,maxMemoryBytes:24*1024*1024,maxMemoryEntries:64,concurrency:4,...options}}
  subscribe(listener:()=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener)}}
  setOwner(owner:string|null){if(this.owner===owner)return;const previous=this.owner;this.owner=owner||undefined;this.reset();if(previous!==undefined || !owner)this.clearing=this.purge();this.notify()}
- private reset(){this.epoch++;for(const controller of this.controllers)controller.abort();this.controllers.clear();for(const item of this.memory.values())this.options.revokeURL(item.url);this.memory.clear();this.pending.clear();this.diskUsage.clear()}
+ private reset(){this.epoch++;for(const controller of this.controllers)controller.abort();this.controllers.clear();for(const item of this.memory.values())this.options.revokeURL(item.url);this.memory.clear();this.pins.clear();this.pending.clear();this.diskUsage.clear()}
  private notify(){for(const listener of this.listeners)listener()}
+ retain(source:string){const key=previewKey(source),epoch=this.epoch;if(key)this.pins.set(key,(this.pins.get(key)||0)+1);return()=>{if(!key||epoch!==this.epoch)return;const count=(this.pins.get(key)||0)-1;if(count>0)this.pins.set(key,count);else this.pins.delete(key)}}
  async clear(){this.reset();this.clearing=this.purge();this.notify();await this.clearing}
  private purge(){this.writes=this.writes.catch(()=>{}).then(async()=>{try{const names=await this.options.storage?.keys();await Promise.all((names||[]).filter(name=>name.startsWith(PREFIX)).map(name=>this.options.storage!.delete(name)))}catch{/* Private browsing may disable storage. */}});return this.writes}
  peek(source:string){const key=previewKey(source);return key && this.owner?this.memory.get(key)?.url:undefined}
@@ -32,14 +34,15 @@ export class PhotoPreviewCache{
   const hit=this.memory.get(key);if(hit){this.memory.delete(key);this.memory.set(key,hit);return Promise.resolve(hit.url)}
   const pending=this.pending.get(key);if(pending)return pending
   const epoch=this.epoch,owner=this.owner
-  const work=this.load(source,key,owner,epoch).catch(()=>epoch===this.epoch?source:'').finally(()=>{if(epoch===this.epoch)this.pending.delete(key)})
+  const work=this.load(source,key,owner,epoch,this.pins.has(key)).catch(()=>epoch===this.epoch?source:'').finally(()=>{if(epoch===this.epoch)this.pending.delete(key)})
   this.pending.set(key,work);return work
  }
- private async load(source:string,key:string,owner:string,epoch:number){
-  if(this.active>=6)await new Promise<void>(resolve=>this.waiters.push(resolve))
+ private async load(source:string,key:string,owner:string,epoch:number,wasPinned:boolean){
+  if(this.active>=this.options.concurrency)await new Promise<void>(resolve=>this.waiters.push(resolve))
   else this.active++
   try{
    await this.clearing
+   if(wasPinned&&!this.pins.has(key))return source
    if(epoch!==this.epoch)return ''
    let blob:Blob|undefined
    try{
@@ -55,9 +58,15 @@ export class PhotoPreviewCache{
     if(blob.size<=this.options.maxBytes)this.persist(key,blob,owner,epoch)
    }
    if(epoch!==this.epoch)return ''
-   // Keep existing mounted images valid; the memory budget stops new allocations.
-   const bytes=[...this.memory.values()].reduce((sum,item)=>sum+item.size,0)
-   if(this.memory.size>=this.options.maxEntries || bytes+blob.size>this.options.maxBytes)return source
+   const byteLimit=Math.min(this.options.maxMemoryBytes,this.options.maxBytes),entryLimit=Math.min(this.options.maxMemoryEntries,this.options.maxEntries)
+   let bytes=[...this.memory.values()].reduce((sum,item)=>sum+item.size,0)
+   for(const [oldKey,item]of this.memory){
+    if(this.memory.size<entryLimit&&bytes+blob.size<=byteLimit)break
+    if(this.pins.has(oldKey))continue
+    this.memory.delete(oldKey);bytes-=item.size;this.options.revokeURL(item.url)
+   }
+   // Mounted images are pinned: do not revoke an object URL still on screen.
+   if(this.memory.size>=entryLimit||bytes+blob.size>byteLimit)return source
    const url=this.options.createURL(blob);this.memory.set(key,{url,size:blob.size});return url
   }finally{const next=this.waiters.shift();if(next)next();else this.active--}
  }
@@ -91,10 +100,11 @@ export class SignedPreviewCache{
  clear(){this.epoch++;this.urls.clear();this.pending.clear()}
  async read(ids:string[],loader:(ids:string[])=>Promise<{urls:Record<string,string>}>){
   if(!this.owner)return loader(ids)
+  for(const [id,item]of this.urls)if(item.until<=this.now())this.urls.delete(id)
   const epoch=this.epoch,missing=[...new Set(ids)].filter(id=>!this.pending.has(id) && (!this.urls.has(id)||this.urls.get(id)!.until<=this.now()))
   if(missing.length){
    const batch=loader(missing)
-   for(const id of missing){const task=batch.then(result=>{const url=result.urls[id];if(url && epoch===this.epoch){let expiry=this.now()+240000;try{expiry=Math.min(expiry,Number(new URL(url).searchParams.get('Expires'))*1000-30000)}catch{}if(expiry>this.now())this.urls.set(id,{url,until:expiry})}return url}).finally(()=>{if(epoch===this.epoch)this.pending.delete(id)});this.pending.set(id,task)}
+   for(const id of missing){const task=batch.then(result=>{const url=result.urls[id];if(url && epoch===this.epoch){let expiry=this.now()+240000;try{expiry=Math.min(expiry,Number(new URL(url).searchParams.get('Expires'))*1000-30000)}catch{}if(expiry>this.now())this.urls.set(id,{url,until:expiry});if(this.urls.size>256)this.urls.delete(this.urls.keys().next().value!)}return url}).finally(()=>{if(epoch===this.epoch)this.pending.delete(id)});this.pending.set(id,task)}
   }
   const values=await Promise.all(ids.map(async id=>[id,await this.pending.get(id)||this.urls.get(id)?.url] as const))
   if(epoch!==this.epoch)throw new Error('登录账号已变化，请重新打开照片')

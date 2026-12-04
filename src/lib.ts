@@ -6,7 +6,8 @@ let browserStorage:CacheStorage|undefined
 try{browserStorage=globalThis.caches}catch{/* Some browsers disallow persistent storage. */}
 export const previewCache=new PhotoPreviewCache({storage:browserStorage,fetcher:(input,init)=>fetch(input,init)})
 const signedPreviews=new SignedPreviewCache()
-export function setPhotoCacheOwner(owner:string|null){previewCache.setOwner(owner);signedPreviews.setOwner(owner)}
+let signingEpoch=0,signingOwner:string|null=null
+export function setPhotoCacheOwner(owner:string|null){if(owner!==signingOwner){signingEpoch++;signingOwner=owner};previewCache.setOwner(owner);signedPreviews.setOwner(owner)}
 export async function clearPhotoCache(){signedPreviews.clear();await previewCache.clear()}
 
 // These are public application identifiers, never administrator credentials.
@@ -16,7 +17,7 @@ export const supabase = createClient(
 )
 export type Member = { id: string; display_name: string; slot: number }
 export type Entry = { photo_ids?: string[]; journal_type?: 'diary'|'letter'; id: string; owner_id: string; kind: 'diary' | 'wish' | 'anniversary'; title: string; content: string; event_date: string | null; private: boolean; done: boolean; created_at: string }
-export type Photo = { id: string; owner_id: string; caption: string; province_code?: string | null; taken_on?: string | null; story?: string; login_visible?: boolean; created_at: string; ready: boolean; url?: string }
+export type Photo = { content_type?:string; duration?:number|null; id: string; owner_id: string; caption: string; province_code?: string | null; taken_on?: string | null; story?: string; login_visible?: boolean; created_at: string; ready: boolean; url?: string }
 export type Message = { id: string; owner_id: string; content: string; created_at: string }
 export const dateText = (value: string) => new Date(value).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
@@ -28,8 +29,17 @@ export function explain(error: unknown): string {
   return message
 }
 export async function media(body: { action: string; [key: string]: unknown }) {
-  if(body.action==='read' && body.original!==true && Array.isArray(body.ids))return signedPreviews.read(body.ids,ids=>invokeMedia({...body,ids}))
+  if(body.action==='read' && body.original!==true && body.fullPreview!==true && Array.isArray(body.ids))return signedPreviews.read(body.ids,ids=>queuePreviewReads(ids))
   return invokeMedia(body)
+}
+let queuedPreviewReads:Array<{ids:string[];epoch:number;resolve:(r:{urls:Record<string,string>})=>void;reject:(e:unknown)=>void}>=[]
+let previewFlush:ReturnType<typeof setTimeout>|undefined
+function queuePreviewReads(ids:string[]):Promise<{urls:Record<string,string>}>{
+ return new Promise((resolve,reject)=>{queuedPreviewReads.push({ids,epoch:signingEpoch,resolve,reject});if(previewFlush)return;previewFlush=setTimeout(async()=>{
+  previewFlush=undefined;const queue=queuedPreviewReads;queuedPreviewReads=[];const epoch=signingEpoch,valid=queue.filter(r=>r.epoch===epoch);for(const r of queue)if(r.epoch!==epoch)r.reject(new Error('登录账号已变化'))
+  const all=[...new Set(valid.flatMap(r=>r.ids))],urls:Record<string,string>={}
+  try{for(let i=0;i<all.length;i+=100){const r=await invokeMedia({action:'read',thumbnail:true,ids:all.slice(i,i+100)});Object.assign(urls,r.urls)}if(epoch!==signingEpoch)throw new Error('登录账号已变化');valid.forEach(r=>r.resolve({urls}))}catch(e){valid.forEach(r=>r.reject(e))}
+ },0)})
 }
 async function invokeMedia(body: { action: string; [key: string]: unknown }) {
   const { data, error } = await supabase.functions.invoke('photo-access', { body })

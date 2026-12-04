@@ -23,3 +23,14 @@ test('exposed stack pages always refer to available real contents, even in a sho
   assert.ok(indices.every(i=>i>=0&&i<total));
  }
 });
+
+import {mobileJournalSwipe} from '../src/journal-turn.ts';
+test('phone swipes work on narrow and wide screens, keep vertical scrolling and require deliberate horizontal intent',()=>{
+ for(const width of [320,390,760]){
+  assert.equal(mobileJournalSwipe(160,200,100,205,width),1);
+  assert.equal(mobileJournalSwipe(100,200,160,205,width),-1);
+  assert.equal(mobileJournalSwipe(160,200,151,202,width),null);
+  assert.equal(mobileJournalSwipe(160,200,120,290,width),null);
+  assert.equal(mobileJournalSwipe(160,200,100,260,width),null);
+ }
+});

@@ -78,3 +78,4 @@
 .home-with-info .home-note-author{font:10px/1.8 Arial,sans-serif;color:#a28c7e;}
 @media(max-width:1250px) and (min-width:1051px){.home-with-info .home-info-right{padding:22px 16px 18px;}.home-with-info .home-next-ticket h3{font-size:17px;}}
 @media(max-width:680px){.home-with-info .home-info-right{display:flex;padding:23px;border-radius:15px;gap:0;}.home-with-info .home-next-ticket h3{font-size:20px;}.home-with-info .home-expect-count>strong{font-size:58px;}.home-with-info .home-side-wish{font-size:13px;}.home-with-info .home-side-note>p{font-size:16px;}}
+

@@ -1,4 +1,4 @@
-import { CachedImage, preloadPhoto } from './CachedImage'
+import { CachedImage, preloadPhoto, decodePhoto } from './CachedImage'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Camera, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
 import type { Photo } from './lib'
@@ -63,12 +63,10 @@ export function HomeUniverse(p:Props){
   if(mode!=='collage' || paused || keyboardFocus || p.photos.length<2)return
   let alive=true
   const ready=new Set<string>()
-  const preloads=p.photos.map(photo=>{
-   const image=new Image()
-   image.onload=()=>{if(alive)ready.add(photo.id)}
-   void preloadPhoto(photo.url || '').then(url=>{if(alive)image.src=url})
-   return image
-  })
+  const candidates=shuffled(p.photos).slice(0,compact?12:24)
+  let warmIndex=0
+  async function warm(){while(alive&&!document.hidden&&warmIndex<candidates.length){const photo=candidates[warmIndex++];try{await decodePhoto(photo.url||'');if(alive)ready.add(photo.id)}catch{}}}
+  void Promise.all([warm(),warm()])
   const timers:Array<ReturnType<typeof setTimeout>>=[]
   function schedule(index:number,delay=3000+Math.random()*4000){
    timers[index]=setTimeout(()=>{
@@ -83,7 +81,7 @@ export function HomeUniverse(p:Props){
    },delay)
   }
   shuffled(Array.from({length:cardCount},(_,i)=>i)).forEach((index,order)=>schedule(index,1200+order*60+Math.random()*300))
-  return()=>{alive=false;timers.forEach(clearTimeout);preloads.forEach(image=>{image.onload=null})}
+  return()=>{alive=false;timers.forEach(clearTimeout)}
  },[mode,paused,keyboardFocus,p.photos,cardCount])
  useEffect(()=>{
   if(paused || hovering || keyboardFocus)return

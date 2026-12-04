@@ -1,13 +1,15 @@
+import {mediaPreview} from './media-preview'
+import {uploadType,isVideoType} from '../supabase/functions/_shared/media-files'
 import { useEffect, useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
-import { explain, media, supabase, thumbnail, today } from './lib'
+import { explain, media, supabase, today } from './lib'
 import { runUploadQueue } from './upload-queue'
 import { ProvinceSelect } from './ProvinceSelect'
 import { VoiceEditor } from './VoiceNotes'
 import { saveVoice, type VoiceDraft } from './voice'
 
 type Task = {
-  file: File; id?: string; preview?: Blob; originalDone?: boolean; previewDone?: boolean;
+  file: File; duration?:number; id?: string; preview?: Blob; originalDone?: boolean; previewDone?: boolean;
   photoReady?: boolean; metadataDone?: boolean; voice?: VoiceDraft;
   state: 'waiting' | 'running' | 'done' | 'failed'; stage: string; error?: string
 }
@@ -48,22 +50,22 @@ export function BatchUploader({ files, ownerId, onClose, onChanged }: Props) {
       await ensureIdentity()
       if (!task.photoReady) {
       task.stage = '生成预览图'; refresh()
-      task.preview ||= await thumbnail(task.file)
+      if(!task.preview){const result=await mediaPreview(task.file);task.preview=result.preview;task.duration=result.duration}
       // A failed attempt keeps its photo ID and successful object uploads.
       // Retry obtains fresh short-lived policies for the SAME objects.
       task.stage = '准备上传'; refresh()
-      const spec = await media({ action: 'upload', ...(task.id ? { id: task.id } : {}), contentType: task.file.type, size: task.file.size, previewSize: task.preview.size, caption: task.file.name.replace(/\.[^.]+$/, '').slice(0,200) })
+      const spec = await media({ action: 'upload', ...(task.id ? { id: task.id } : {}), contentType: uploadType(task.file), duration:task.duration, size: task.file.size, previewSize: task.preview.size, caption: task.file.name.replace(/\.[^.]+$/, '').slice(0,200) })
       task.id = spec.id
       for (const [variant, blob] of [['original',task.file],['preview',task.preview]] as const) {
         if (variant === 'original' ? task.originalDone : task.previewDone) continue
         await ensureIdentity()
-        task.stage = variant === 'original' ? '上传原图' : '上传预览图'; refresh()
+        task.stage = variant === 'original' ? '上传原文件' : '上传预览图'; refresh()
         const form = new FormData()
         Object.entries(spec[variant].fields).forEach(([k,v]) => form.append(k,String(v)))
         form.append('file',blob)
         let response: Response
         try {
-          response = await fetch(spec[variant].url, { method: 'POST', body: form, signal: AbortSignal.timeout(120000) })
+          response = await fetch(spec[variant].url, { method: 'POST', body: form, signal: AbortSignal.timeout(isVideoType(uploadType(task.file))?600000:120000) })
         } catch {
           throw new Error(`无法连接 OSS：请在 Bucket 跨域规则中允许当前网站来源 ${window.location.origin}（POST 方法），并检查网络。Supabase 的允许来源不能代替 OSS 跨域配置。`)
         }
@@ -120,15 +122,15 @@ export function BatchUploader({ files, ownerId, onClose, onChanged }: Props) {
   const pendingVoice = tasks.current.filter(t=>t.photoReady && t.state!=='done' && t.voice).length
   const failed = tasks.current.filter(t => t.state === 'failed').length
   const waiting = tasks.current.filter(t => t.state === 'waiting').length
-  return <div className="modal-backdrop"><section className="modal batch-modal" role="dialog" aria-modal="true" aria-label="批量上传照片" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();dismiss()}}}>
+  return <div className="modal-backdrop"><section className="modal batch-modal" role="dialog" aria-modal="true" aria-label="批量上传照片或视频" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();dismiss()}}}>
     <button className="modal-close" aria-label="关闭" disabled={running} onClick={dismiss}><X/></button>
     <span className="eyebrow">MORE MOMENTS, ONE LITTLE STORY</span><h2>一起收藏这些瞬间</h2>
-    <p className="muted">已选 {files.length} 张 · 同时上传 2 张。单张最大 20MB，支持 JPG、PNG、WebP。</p>
+    <p className="muted">已选 {files.length} 个文件 · 同时上传 2 个。照片最大20MB；视频最大100MB、10分钟，支持 MP4、MOV、WebM。</p>
     <label>统一拍摄日期（可选）<input type="date" max={today()} value={date} disabled={started} onChange={e => setDate(e.target.value)}/></label>
     <ProvinceSelect value={province} onChange={setProvince} disabled={started}/><label>这一批照片的感想（可选）<textarea rows={3} maxLength={5000} value={story} disabled={started} onChange={e => setStory(e.target.value)} placeholder="同一天的约会或旅行，可以一起写下；之后可逐张编辑。"/></label>
     <VoiceEditor value={voice} onChange={setVoice} disabled={started} onRecording={setRecording}/>
     <p className="muted">可录一段话，保存到这一批的每张照片；上传后仍可逐张重录或删除。录音时请先停止，再开始上传。</p>
-    <div className="batch-summary" aria-live="polite">照片已保存 {savedPhotos} / {files.length} 张{voice && ` · 语音已保存 ${done} / ${files.length} 段`}{pendingVoice>0 && ` · 语音待重试 ${pendingVoice} 段`}{failed > 0 && ` · 未完成 ${failed} 张`}{!running && waiting > 0 && started && ` · 待上传 ${waiting} 张`}</div>
+    <div className="batch-summary" aria-live="polite">文件已保存 {savedPhotos} / {files.length} 个{voice && ` · 语音已保存 ${done} / ${files.length} 段`}{pendingVoice>0 && ` · 语音待重试 ${pendingVoice} 段`}{failed > 0 && ` · 未完成 ${failed} 张`}{!running && waiting > 0 && started && ` · 待上传 ${waiting} 张`}</div>
     <progress max={files.length} value={savedPhotos} aria-label="已保存照片数量"/>
     <div className="batch-list">{tasks.current.map((t,i) => <div className={'batch-item '+t.state} key={i}><span className="batch-file" title={t.file.name}>{t.file.name}</span><span>{t.state === 'done' && <Check size={14}/>} {t.stage}</span>{t.error && <p role="alert">{t.error}</p>}</div>)}</div>
     {notice && <p role="alert" className="muted">{notice}</p>}

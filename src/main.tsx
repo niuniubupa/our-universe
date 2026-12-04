@@ -1,3 +1,5 @@
+import {useMediaLibrary} from './useMediaLibrary'
+import {LibraryBrowser} from './LibraryBrowser'
 import {retainedPhotoIndex} from './viewer-selection'
 import {LatestReadGate} from './latest-read'
 import {photoEditChanged} from './photo-edit-draft'
@@ -59,7 +61,11 @@ function App() {
   const [photos, setPhotos] = useState<Photo[]>([])
   const [messages, setMessages] = useState<Message[]>([])
   const [startDate, setStartDate] = useState('')
+  const [signingOut,setSigningOut]=useState(false)
+  const signingOutRef=useRef(false)
   const [title, setTitle] = useState('我们的小宇宙')
+  const [brandSubtitle,setBrandSubtitle]=useState('OUR LITTLE UNIVERSE')
+  const [brandSubtitleReady,setBrandSubtitleReady]=useState(false)
   const [coverLine, setCoverLine] = useState('')
   const [editor, setEditor] = useState<Entry['kind'] | null>(null)
   const [editingPlan, setEditingPlan] = useState<Entry | null>(null)
@@ -84,6 +90,9 @@ function App() {
   const batchOpen = useRef(false)
   batchOpen.current = batchFiles.length > 0
   const user = session?.user
+  const library=useMediaLibrary(allowed?user?.id:undefined,tab==='photos'||tab==='diary')
+  const libraryScroll=useRef({photos:0,diary:0})
+  useEffect(()=>{libraryScroll.current={photos:0,diary:0}},[user?.id])
   const colorTheme=useColorTheme(user?.id)
   const me = members.find(m => m.id === user?.id)
   const partner = members.find(m => m.id !== user?.id)
@@ -119,7 +128,7 @@ function App() {
   async function loadPhotos() {
     if(!currentUserId.current)return
     const token=reads.current.begin('photos')
-    const { data, error } = await supabase.from('photos').select('*').eq('ready', true).is('deleted_at', null).order('taken_on', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(100)
+    const { data, error } = await supabase.rpc('home_media_sample',{p_limit:72})
     if(!reads.current.current(token))return
     if (error?.message?.includes('taken_on')) throw new Error('照片信息功能需要先升级数据库：请在 SQL Editor 运行 002_photo_metadata.sql，保留现有照片')
     if (error) throw error
@@ -139,7 +148,7 @@ function App() {
     setCoverLine('')
     setMembership('loading')
     setBatchFiles([]);setEditingDiary(null)
-    setAllowed(false); setMembers([]); setEntries([]); setPhotos([]); setMessages([]); setStartDate(''); setTitle('我们的小宇宙'); setTab('home'); setLightbox(null); setEditor(null); setPhotoEditor(null); setEditingPlan(null)
+    setAllowed(false); setMembers([]); setEntries([]); setPhotos([]); setMessages([]); setStartDate(''); setTitle('我们的小宇宙'); setBrandSubtitle('OUR LITTLE UNIVERSE'); setBrandSubtitleReady(false); setTab('home'); setLightbox(null); setEditor(null); setPhotoEditor(null); setEditingPlan(null)
     if (!user) { clearTimeout(timeout); return }
     async function boot() {
       const { data, error } = await supabase.from('members').select('*').order('slot').abortSignal(controller.signal)
@@ -154,7 +163,7 @@ function App() {
       const settings = await supabase.from('home_settings').select('*').eq('id', 1).single()
       if (settings.error) throw settings.error
       if (!alive) return
-      setStartDate(settings.data.start_date || ''); setTitle(settings.data.title); setCoverLine(settings.data.cover_line || '')
+      setStartDate(settings.data.start_date || ''); setTitle(settings.data.title); setCoverLine(settings.data.cover_line || ''); setBrandSubtitle(settings.data.brand_subtitle ?? 'OUR LITTLE UNIVERSE'); setBrandSubtitleReady(typeof settings.data.brand_subtitle==='string')
       await Promise.all([loadEntries(), loadPhotos(), loadMessages()])
     }
     boot().catch(e => { if (alive) { if (!membershipResolved) setMembership('error'); setError(explain(e)) } })
@@ -168,7 +177,7 @@ function App() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'voice_notes' }, () => window.dispatchEvent(new Event('voice-notes-changed')))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => { loadMessages().catch(onError) })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'entries' }, () => { loadEntries().catch(onError) })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'photos' }, () => { if (!batchOpen.current) loadPhotos().catch(onError) })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'photos' }, payload => { if (!batchOpen.current) loadPhotos().catch(onError);window.dispatchEvent(new CustomEvent('media-library-changed',{detail:{id:(payload.new as {id?:string})?.id||(payload.old as {id?:string})?.id}})) })
       .subscribe()
     // Polling/focus recovery supplements realtime after sleep or network loss.
     const refresh = () => { if (document.visibilityState === 'visible') { loadMessages().catch(onError); loadEntries().catch(onError) } }
@@ -188,6 +197,13 @@ function App() {
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key)
   }, [])
 
+  async function signOut(){
+    if(signingOutRef.current)return
+    signingOutRef.current=true;setSigningOut(true);setError('')
+    try{const {error}=await supabase.auth.signOut({scope:'local'});if(error)throw error}
+    catch(error){setError('退出失败：'+explain(error))}
+    finally{signingOutRef.current=false;setSigningOut(false)}
+  }
   async function perform(fn: () => Promise<void>) {
     setError(''); setBusy(true)
     try { await fn() } catch (e) { setError(explain(e)) } finally { setBusy(false) }
@@ -208,7 +224,7 @@ function App() {
       if (!data) throw new Error('未能保存照片信息，请检查账号权限')
       await saveVoice({photoId:photoEditor.id},photoVoice)
       setPhotoEditor(null); setLightbox(null); setPlaying(false)
-      await loadPhotos()
+      await loadPhotos();window.dispatchEvent(new CustomEvent('media-library-changed',{detail:{id:photoEditor.id}}))
     })
   }
   async function recoverUploads() {
@@ -222,7 +238,7 @@ function App() {
         try { await media({ action: 'finalize', id: photo.id }); recovered++ }
         catch (e) { failures.push(explain(e)) }
       }
-      await loadPhotos()
+      await loadPhotos();window.dispatchEvent(new Event('media-library-changed'))
       if (failures.length) throw new Error(`已恢复 ${recovered} 张，${failures.length} 张未完成。${failures[0]}`)
       window.alert(`已恢复 ${recovered} 张照片，没有重新上传文件。`)
     })
@@ -295,28 +311,27 @@ function App() {
     {allowed && <HomeBackdrop photos={photos}/>}
     {allowed && <RomanceDecor page={tab} quiet={Boolean(photoEditor || editor || batchFiles.length || lightbox!==null)}/>}
     <aside className="sidebar">
-      <a href="#" className="brand" onClick={e => { e.preventDefault(); setTab('home') }}><span className="brand-symbol"><Sparkles size={23}/></span><span>{title}<small>OUR LITTLE UNIVERSE</small></span></a>
+      <a href="#" className="brand" onClick={e => { e.preventDefault(); setTab('home') }}><span className="brand-symbol"><Sparkles size={23}/></span><span>{title}{brandSubtitle&&<small>{brandSubtitle}</small>}</span></a>
       <div className="space-label">属于我们的时光</div>
       <nav>{tabs.map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? 'nav-item active' : 'nav-item'} onClick={() => setTab(id)}><Icon size={19}/><span>{label}</span>{tab === id && <span className="nav-dot"/>}</button>)}</nav>
       <div className="sidebar-note"><Star size={19}/><p>把平凡的日子，<br/>过成值得收藏的故事。</p><span>JUST THE TWO OF US</span></div>
-      <div className="profile"><CharacterAvatar member={me} className="avatar"/><div><strong>{me?.display_name || '等待加入小家'}</strong><small><LockKeyhole size={11}/> 私密双人空间</small></div><ThemeSwitcher {...colorTheme}/><button title="退出登录" onClick={() => void supabase.auth.signOut()}><LogOut size={17}/></button></div>
+      <div className="profile"><CharacterAvatar member={me} className="avatar"/><div><strong>{me?.display_name || '等待加入小家'}</strong><small><LockKeyhole size={11}/> 私密双人空间</small></div><ThemeSwitcher {...colorTheme}/><button title="退出登录" aria-label="退出账号" disabled={signingOut} onClick={() => void signOut()}><LogOut size={17}/></button></div>
     </aside>
     <main>
       <header className="topbar"><span>两个人 · 一个小宇宙</span><div><span className="privacy"><LockKeyhole size={13}/> 私密空间</span><ThemeSwitcher {...colorTheme} className="theme-mobile"/><div className="avatar-pair"><CharacterAvatar member={me}/><CharacterAvatar member={partner}/></div></div></header>
       {!allowed ? <section className="content">{membership === 'loading' ? empty(<Sparkles/>, '正在打开我们的小家', '正在核对成员身份，请稍候…') : <>{empty(<LockKeyhole/>, membership === 'error' ? '暂时没能读取成员信息' : '当前账号尚未识别为成员', membership === 'error' ? '可能是网络连接中断或登录状态异常，不代表账号没有加入。可以重试或退出后重新登录。' : '请核对当前登录邮箱与后台成员记录是否对应。')}<p className="muted">当前账号：{user?.email || user?.id}</p><button className="button" onClick={() => { setError(''); setMembershipRetry(v => v + 1) }}>重新读取成员信息</button></>}</section> : <section className={'content page-'+tab} key={tab}>
         {tab === 'home' && <StoryHome photos={photos} openPhoto={i => { if (i >= 0) setLightbox(i) }} upload={() => fileInput.current?.click()} busy={busy} names={members.map(member => member.display_name)} startDate={startDate} line={coverLine} entries={entries} latestMessage={messages[messages.length-1]} future={future} author={author} write={() => (setEditingDiary(null),setNewJournalType('diary'),setEditor('diary'))} openPhotos={() => setTab('photos')} openDiary={() => setTab('diary')} openChat={() => setTab('chat')} openPlans={() => setTab('plans')} openPlan={entry => { setEditingPlan(entry); setEditor(entry.kind) }} addPlan={() => { setEditingPlan(null); setEditor('wish') }} settings={() => setTab('settings')}/> }
-        {tab === 'map' && <FootprintMap ownerId={user!.id} refreshKey={photos} author={author} edit={photo => setPhotoEditor(photo)} openAlbum={() => setTab('photos')}/>}
-        {tab === 'photos' && <><header className="album-page-header"><div className="page-heading"><h1>我们的回忆相册</h1></div><div className="toolbar"><div className="toolbar-actions"><button className="button secondary" disabled={busy} onClick={() => void recoverUploads()}>恢复已上传照片</button><button className="button secondary" disabled={!photos.length} onClick={() => { setLightbox(0); setPlaying(true) }}><Play size={15}/> 电影放映</button><button className="button" disabled={busy} onClick={() => fileInput.current?.click()}><ImagePlus size={17}/> {busy ? '正在上传…' : '批量上传照片'}</button></div></div></header>{photos.length ? <DateAlbum photos={photos} ownerId={user!.id} busy={busy} author={author} open={setLightbox} edit={setPhotoEditor} archive={id => void archive('photos', id)}/> : empty(<Camera/>, '相册的第一页，等你们来写', '上传一张合照，或者今天看见的那片天空。', () => fileInput.current?.click())}</>}
-        {tab === 'diary' && <MemoryJournal entries={diary} photos={photos} userId={user!.id} busy={busy} author={author} write={kind=>{setEditingDiary(null);setNewJournalType(kind);setEditor('diary')}} edit={entry=>{setEditingDiary(entry);setEditor('diary')}} archive={entry=>void archive('entries',entry.id)} openPhoto={photo=>{const i=photos.findIndex(p=>p.id===photo.id);if(i>=0)setLightbox(i)}} editPhoto={setPhotoEditor}/>}
+        {tab === 'map' && <FootprintMap ownerId={user!.id} refreshKey={photos} author={author} edit={photo => setPhotoEditor(photo)} openAlbum={() => setTab('photos')}/>} 
+        {(tab==='photos'||tab==='diary')&&<>{tab==='photos'&&<header className="album-page-header"><div className="page-heading"><h1>我们的回忆相册</h1></div><button className="button" disabled={busy} onClick={()=>fileInput.current?.click()}><ImagePlus size={17}/>上传照片 / 视频</button><button className="button secondary" disabled={busy} onClick={()=>void recoverUploads()}>恢复未完成上传</button></header>}<LibraryBrowser mode={tab} library={library} userId={user!.id} entries={diary} busy={busy} author={author} editPhoto={setPhotoEditor} archive={async id=>{await archive('photos',id)}} write={kind=>{setEditingDiary(null);setNewJournalType(kind);setEditor('diary')}} editEntry={entry=>{setEditingDiary(entry);setEditor('diary')}} archiveEntry={entry=>void archive('entries',entry.id)} scroll={libraryScroll}/></>}
         {tab === 'chat' && <><PageTitle eyebrow="A CONVERSATION, JUST FOR TWO" title="只说给你听" description={`给${partner?.display_name || '另一半'}的悄悄话。最近 200 条消息在这里，完整记录可导出。`}/><div className="chat-panel"><header className="chat-conversation-heading"><CharacterAvatar member={partner} className="chat-partner-avatar"/><div><strong>{partner?.display_name || '另一半'}</strong><span>我们之间的小小对话</span></div><LockKeyhole size={16}/></header><div className="chat-messages" aria-live="polite">{!messages.length && empty(<MessageCircle/>, '从一句「想你了」开始', '网页打开时实时接收；重新连接后会补载最近消息。')}{messages.map(m => <div className={'chat-row ' + (m.owner_id === user?.id ? 'own' : '')} key={m.id}><CharacterAvatar member={members.find(member=>member.id===m.owner_id)} className="avatar"/><div><small>{author(m.owner_id)} · {new Date(m.created_at).toLocaleString('zh-CN')}</small><p>{m.content}</p></div></div>)}<div ref={chatEnd}/></div><form className="chat-compose" onSubmit={sendMessage}><input aria-label="消息" name="message" placeholder="今天也很想你…" maxLength={2000} required autoComplete="off"/><button className="button" disabled={busy}><Send size={17}/><span>发送</span></button></form><small className="chat-note">邮箱提醒可在小家设置开启；需先配置发信邮箱。网页关闭后暂不提供系统推送。</small></div></>}
         {tab === 'plans' && <><PlanList entries={entries.filter(e => e.kind !== 'diary')} busy={busy} open={entry => { setEditingPlan(entry); setEditor(entry.kind) }} add={() => { setEditingPlan(null); setEditor('wish') }} toggle={entry => void toggleWish(entry)} archive={entry => void archive('entries',entry.id)}/></>}
-        {tab === 'settings' && <><PageTitle eyebrow="TAKE GOOD CARE OF OUR LITTLE HOME" title="小家设置" description="故事的起点、数据的保存，都由我们自己决定。"/><EmailSettings userId={user!.id} email={user!.email || '当前登录邮箱'}/><SettingsPanel userId={user!.id} title={title} startDate={startDate} coverLine={coverLine} me={me!} onSave={(t, d, n, line) => { setCoverLine(line); setTitle(t); setStartDate(d); setMembers(ms => ms.map(m => m.id === user?.id ? { ...m, display_name: n } : m)) }} onError={setError} onRestore={() => { void loadEntries(); void loadPhotos() }}/><section className="panel settings-panel"><h2>把回忆留一份在自己手里</h2><p>导出当前账号有权限查看的文字和照片清单，包含回收站；不包含对方的私人日记和照片原文件。原图请另从 OSS 下载备份。</p><button className="button secondary" disabled={exporting} onClick={() => void exportData()}><Download size={17}/>{exporting ? '正在导出…' : '导出我的可见数据'}</button><p className="muted">照片不会因移入回收站自动从 OSS 删除；本网站没有自动备份，也没有端到端加密。</p></section></>}
+        {tab === 'settings' && <><PageTitle eyebrow="TAKE GOOD CARE OF OUR LITTLE HOME" title="小家设置" description="故事的起点、数据的保存，都由我们自己决定。"/><EmailSettings userId={user!.id} email={user!.email || '当前登录邮箱'}/><SettingsPanel userId={user!.id} title={title} brandSubtitle={brandSubtitle} brandSubtitleReady={brandSubtitleReady} startDate={startDate} coverLine={coverLine} me={me!} onSave={(t, d, n, line, subtitle) => { setBrandSubtitle(subtitle); setCoverLine(line); setTitle(t); setStartDate(d); setMembers(ms => ms.map(m => m.id === user?.id ? { ...m, display_name: n } : m)) }} onError={setError} onRestore={() => { void loadEntries(); void loadPhotos() }}/><section className="panel settings-panel"><h2>把回忆留一份在自己手里</h2><p>导出当前账号有权限查看的文字和照片清单，包含回收站；不包含对方的私人日记和照片原文件。原图可点开照片后，点击“下载原图”保存。</p><button className="button secondary" disabled={exporting} onClick={() => void exportData()}><Download size={17}/>{exporting ? '正在导出…' : '导出我的可见数据'}</button><p className="muted">照片不会因移入回收站自动从 OSS 删除；本网站没有自动备份，也没有端到端加密。</p></section><section className="panel settings-panel account-session-panel"><h2>当前账号</h2><p className="account-session-email">{user!.email}</p><p>退出这台设备后，可重新登录或切换账号。小家里的内容会继续保留。</p><button className="button secondary" disabled={signingOut} onClick={() => void signOut()}><LogOut size={18}/>{signingOut?'正在退出…':'退出账号'}</button></section></>}
         <footer><Heart size={12}/> 两个人的小宇宙，慢慢收藏每一天。<span>MADE FOR US</span></footer>
       </section>}
     </main>
     {photoEditor && <div className="modal-backdrop" onClick={dismissPhotoEditor}><section className="modal" role="dialog" aria-modal="true" aria-label="编辑照片信息" onClick={e => e.stopPropagation()} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();dismissPhotoEditor()}}}><button className="modal-close" aria-label="关闭" disabled={busy} onClick={dismissPhotoEditor}><X/></button><span className="eyebrow">THE STORY BEHIND THIS MOMENT</span><h2>这张照片，发生在那一天</h2><p className="muted">拍摄日期由你填写，不会使用上传时间代替；不确定时可以留空。</p><form ref={photoForm} key={photoEditor.id} onSubmit={savePhoto}><label>照片标题<input name="caption" disabled={busy} defaultValue={photoEditor.caption} maxLength={200} placeholder="给这段回忆起个名字" autoFocus/></label><label>拍摄日期<input type="date" name="taken_on" disabled={busy} defaultValue={photoEditor.taken_on || ''} max={today()}/></label><ProvinceSelect disabled={busy} defaultValue={photoEditor.province_code ?? '320000'}/><label>当时的感想<textarea name="story" disabled={busy} rows={5} maxLength={5000} defaultValue={photoEditor.story || ''} placeholder="那天去了哪里，为什么喜欢这张照片，还有想对 TA 说的话…"/></label>{photoEditor.owner_id === user?.id && <label className="check-label"><input type="checkbox" name="login_visible" disabled={busy} defaultChecked={photoEditor.login_visible !== false}/> 允许在登录页轮换展示（未登录访客可看预览图）</label>}<VoiceEditor value={photoVoice} onChange={setPhotoVoice} target={{photoId:photoEditor.id}} disabled={busy} onRecording={setPhotoRecording}/><p className="muted">照片信息双方都可编辑。上传时间仍单独保留。</p><button className="button" disabled={busy||photoRecording}>{busy ? '正在保存…' : '保存照片信息'}</button></form></section></div>}
-    {batchFiles.length > 0 && allowed && user && <BatchUploader key={user.id} files={batchFiles} ownerId={user.id} onClose={() => setBatchFiles([])} onChanged={loadPhotos}/>}
-    <input ref={fileInput} type="file" multiple accept="image/jpeg,image/png,image/webp" hidden onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ''; if (files.length > 100) { setError('每批最多选择 100 张照片，请分批上传'); return } if (files.length) setBatchFiles(files) }}/>
+    {batchFiles.length > 0 && allowed && user && <BatchUploader key={user.id} files={batchFiles} ownerId={user.id} onClose={() => setBatchFiles([])} onChanged={async()=>{await loadPhotos();window.dispatchEvent(new Event('media-library-changed'))}}/>}
+    <input ref={fileInput} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm" hidden onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ''; if (files.length > 100) { setError('每批最多选择 100 个照片或视频，请分批上传'); return } if (files.length) setBatchFiles(files) }}/>
     {editor === 'diary' && <DiaryComposer key={editingDiary?.id || 'new'} initial={editingDiary} initialType={newJournalType} busy={busy} close={() => setEditor(null)} save={saveEntry}/>}
     {editor && editor !== 'diary' && <PlanComposer key={editingPlan?.id || 'new-'+editor} entry={editingPlan} kind={editor} canEdit={true} busy={busy} close={() => { setEditor(null); setEditingPlan(null) }} save={saveEntry}/>}
     {lightbox !== null && photos[lightbox] && <MemoryViewer photo={photos[lightbox]} index={lightbox} count={photos.length} playing={playing} mine={true} author={author(photos[lightbox].owner_id)} close={() => { setLightbox(null); setPlaying(false) }} move={n => setLightbox((lightbox+n+photos.length)%photos.length)} toggle={() => setPlaying(v => !v)} edit={() => { setPhotoEditor(photos[lightbox]); setLightbox(null); setPlaying(false) }} download={() => void perform(async () => { await openSignedDownload(async()=>{const result=await media({action:'read',ids:[photos[lightbox].id],original:true});return result.urls[photos[lightbox].id]}) })}/>}
@@ -326,7 +341,7 @@ function App() {
 
 function PageTitle({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) { return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}<span className="heading-star">✧</span></h1><p>{description}</p></div></div> }
 
-function SettingsPanel({ userId, title, startDate, coverLine, me, onSave, onError, onRestore }: { userId: string; title: string; startDate: string; coverLine: string; me: Member; onSave: (t: string, d: string, n: string, line: string) => void; onError: (e: string) => void; onRestore: () => void }) {
+function SettingsPanel({ userId, title, brandSubtitle, brandSubtitleReady, startDate, coverLine, me, onSave, onError, onRestore }: { userId: string; title: string; brandSubtitle:string; brandSubtitleReady:boolean; startDate: string; coverLine: string; me: Member; onSave: (t: string, d: string, n: string, line: string, subtitle:string) => void; onError: (e: string) => void; onRestore: () => void }) {
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [cacheCleared,setCacheCleared] = useState(false)
@@ -335,9 +350,11 @@ function SettingsPanel({ userId, title, startDate, coverLine, me, onSave, onErro
     e.preventDefault(); setBusy(true); setSaved(false)
     const f = new FormData(e.currentTarget); const t = String(f.get('title')).trim(); const d = String(f.get('date')); const n = String(f.get('name')).trim(); const line = String(f.get('cover_line') || '').trim()
     try {
-      const settings = await supabase.from('home_settings').update({ title: t, start_date: d || null, cover_line: line }).eq('id', 1); if (settings.error) throw settings.error
+      const subtitle=String(f.get('brand_subtitle')||'').trim()
+      if(!brandSubtitleReady&&subtitle!==brandSubtitle)throw new Error('品牌小字设置需要同步更新后台，请完成 015_brand_subtitle.sql 后重试；其他内容尚未保存。')
+      const settings = await supabase.from('home_settings').update({ title: t, start_date: d || null, cover_line: line, ...(brandSubtitleReady?{brand_subtitle:subtitle}:{}) }).eq('id', 1).select('id').single(); if (settings.error) throw settings.error
       const profile = await supabase.from('members').update({ display_name: n }).eq('id', userId); if (profile.error) throw profile.error
-      onSave(t, d, n, line); setSaved(true)
+      onSave(t, d, n, line, subtitle); setSaved(true)
     } catch (e) { onError(explain(e)) } finally { setBusy(false) }
   }
   async function viewTrash() {
@@ -356,7 +373,11 @@ function SettingsPanel({ userId, title, startDate, coverLine, me, onSave, onErro
     setBusy(true)
     try { const { error } = row.table==='photos'?await supabase.rpc('set_photo_archived',{photo_id:row.id,archived:false}):await supabase.from(row.table).update({deleted_at:null}).eq('id',row.id).select('id').single(); if (error) throw error; setTrash(rows => rows.filter(r => r.id !== row.id)); onRestore() } catch (e) { onError(explain(e)) } finally { setBusy(false) }
   }
-  return <><DecorationSettings/><section className="panel settings-panel"><h2>我们的故事，从这里开始</h2><form onSubmit={save}><label>小家的名字<input name="title" defaultValue={title} maxLength={30} required/></label><label>封面上想说的话<input name="cover_line" defaultValue={coverLine} maxLength={120} placeholder="遇见你之后，平凡的日子也有了名字。"/></label><label>我的昵称<input name="name" defaultValue={me.display_name} maxLength={20} required/></label><label>在一起的日期<input name="date" type="date" max={today()} defaultValue={startDate}/></label><button className="button" disabled={busy}>{saved ? <><Check size={17}/> 已保存</> : '保存设置'}</button></form></section><section className="panel settings-panel"><h2>照片缓存</h2><p>看过的预览图会自动缓存到当前浏览器，首页、相册和地图可以共用。最多保留 200 张、80MB，有效期 7 天；退出或切换账号会清理。原图下载不缓存。</p><button className="button secondary" disabled={busy} onClick={async()=>{setBusy(true);try{await clearPhotoCache();setCacheCleared(true)}catch(e){onError(explain(e))}finally{setBusy(false)}}}>{cacheCleared?'缓存已清理':'清理照片缓存'}</button></section><section className="panel settings-panel"><h2>回收站</h2><p>双方的照片都可在这里恢复；日记、心愿和纪念日显示自己创建的内容。照片及语音原文件仍保留。</p><button className="button secondary" disabled={busy} onClick={() => void viewTrash()}>查看我的回收站</button>{trash.map(row => <div className="trash-row" key={row.id}><span>{row.label}</span><button disabled={busy} onClick={() => void restore(row)}>恢复</button></div>)}</section></>
+  return <><DecorationSettings/><section className="panel settings-panel"><h2>我们的故事，从这里开始</h2><form onSubmit={save}><label>小家的名字<input name="title" defaultValue={title} maxLength={30} required/></label><label>名字下方的小字<input name="brand_subtitle" defaultValue={brandSubtitle} maxLength={60} placeholder="留空则隐藏小字"/></label><label>封面上想说的话<input name="cover_line" defaultValue={coverLine} maxLength={120} placeholder="遇见你之后，平凡的日子也有了名字。"/></label><label>我的昵称<input name="name" defaultValue={me.display_name} maxLength={20} required/></label><label>在一起的日期<input name="date" type="date" max={today()} defaultValue={startDate}/></label><button className="button" disabled={busy}>{saved ? <><Check size={17}/> 已保存</> : '保存设置'}</button></form></section><section className="panel settings-panel"><h2>照片缓存</h2><p>看过的预览图会自动缓存到当前浏览器，首页、相册和地图可以共用。磁盘最多保留 400 张、100MB，内存最多保留 64 张、24MB，有效期 7 天；退出或切换账号会清理。原图下载不缓存。</p><button className="button secondary" disabled={busy} onClick={async()=>{setBusy(true);try{await clearPhotoCache();setCacheCleared(true)}catch(e){onError(explain(e))}finally{setBusy(false)}}}>{cacheCleared?'缓存已清理':'清理照片缓存'}</button></section><section className="panel settings-panel"><h2>回收站</h2><p>双方的照片都可在这里恢复；日记、心愿和纪念日显示自己创建的内容。照片及语音原文件仍保留。</p><button className="button secondary" disabled={busy} onClick={() => void viewTrash()}>查看我的回收站</button>{trash.map(row => <div className="trash-row" key={row.id}><span>{row.label}</span><button disabled={busy} onClick={() => void restore(row)}>恢复</button></div>)}</section></>
 }
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>)
+
+
+
+

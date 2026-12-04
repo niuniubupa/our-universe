@@ -1,17 +1,19 @@
-import {useEffect,useMemo,useRef,useState} from 'react'
+import {MediaImage} from './MediaImage'
+import {isVideoType} from '../supabase/functions/_shared/media-files'
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {ArrowUpRight,BookOpen,ChevronLeft,ChevronRight,Feather,Heart,LockKeyhole,Mail,Pause,Play,Search,X} from 'lucide-react'
 import type {Entry,Photo} from './lib'
 import {CachedImage} from './CachedImage'
 import {VoicePlayer} from './VoiceNotes'
 import {JournalVoiceProvider,JournalPhotoVoices} from './JournalVoices'
 import {buildScrapbook,type ScrapbookPage} from './scrapbook'
-import {journalTurnProgress,journalTurnFaces} from './journal-turn'
+import {journalTurnProgress,journalTurnFaces,mobileJournalSwipe} from './journal-turn'
 import {photoMemoryText} from './journal-dedup'
 import type {PointerEvent as ReactPointerEvent,CSSProperties} from 'react'
 import './memory-journal.css'
 import './journal-depth.css'
 
-type Props={entries:Entry[];photos:Photo[];userId:string;busy:boolean;author:(id:string)=>string;write:(kind:'diary'|'letter')=>void;edit:(entry:Entry)=>void;archive:(entry:Entry)=>void;openPhoto:(photo:Photo)=>void;editPhoto:(photo:Photo)=>void}
+type Props={requestMore?:()=>Promise<void>;hasMore?:boolean;loadingMore?:boolean;entries:Entry[];photos:Photo[];userId:string;busy:boolean;author:(id:string)=>string;write:(kind:'diary'|'letter')=>void;edit:(entry:Entry)=>void;archive:(entry:Entry)=>void;openPhoto:(photo:Photo)=>void;editPhoto:(photo:Photo)=>void}
 const labels={photo:'照片回忆',diary:'日记',letter:'写给你的信'}
 function useSinglePage(){
  const [single,setSingle]=useState(()=>matchMedia('(max-width:760px)').matches)
@@ -29,7 +31,11 @@ export function MemoryJournal(props:Props){
  const single=useSinglePage(),step=2
  const [autoSeconds,setAutoSeconds]=useState(15),[autoPaused,setAutoPaused]=useState(false)
  const pages=useMemo(()=>allPages.filter(p=>(filter==='all'||(filter==='photo'?p.allPhotos.length>0:p.kind===filter))&&(!query.trim()||`${p.title} ${p.fullText} ${p.date}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))),[allPages,filter,query])
- const base=Math.floor(Math.min(index,Math.max(0,pages.length-1))/step)*step
+ const pageSet=useRef(pages),pageAnchor=useRef('')
+ let anchoredIndex=index
+ if(pageSet.current!==pages){const found=pages.findIndex(p=>p.id===pageAnchor.current);if(found>=0)anchoredIndex=found;pageSet.current=pages}
+ const base=Math.floor(Math.min(anchoredIndex,Math.max(0,pages.length-1))/step)*step
+ useLayoutEffect(()=>{pageAnchor.current=pages[base]?.id||'';if(index!==base)setIndex(base)},[base,pages])
  const autoEnded=base+step>=pages.length
  const autoMove=useRef(()=>{});autoMove.current=()=>move(1)
  useEffect(()=>{
@@ -38,9 +44,10 @@ export function MemoryJournal(props:Props){
   const advance=()=>{
    // Keep the current page while reading a dialog, recording, playing audio,
    // dragging, or away from the tab. Never catch up with a burst of page turns.
-   if(document.visibilityState!=='visible'||gesture.current||document.querySelector('[aria-modal="true"]')||Array.from(document.querySelectorAll('audio')).some(audio=>!audio.paused&&!audio.ended)){
+   if(document.visibilityState!=='visible'||gesture.current||document.querySelector('[aria-modal="true"]')||Array.from(document.querySelectorAll<HTMLMediaElement>('audio,video')).some(audio=>!audio.paused&&!audio.ended)){
     timer=setTimeout(advance,1000);return
    }
+   if(props.hasMore&&base+step*2>=pages.length)void props.requestMore?.()
    autoMove.current()
   }
   const restart=()=>{clearTimeout(timer);if(document.visibilityState==='visible')timer=setTimeout(advance,autoSeconds*1000)}
@@ -57,6 +64,7 @@ export function MemoryJournal(props:Props){
   timers.current=[setTimeout(()=>{if(commit)setIndex(source+direction*step);setTurn(null);suppressClick.current=false;timers.current=[]},duration+35)]
  }
  function move(direction:1|-1){
+  if(direction===1&&props.hasMore&&base+step*3>=pages.length)void props.requestMore?.()
   const next=base+direction*step
   if(turn||next<0||next>=pages.length)return
   if(single){setIndex(next);return}
@@ -66,7 +74,7 @@ export function MemoryJournal(props:Props){
  function startDrag(e:ReactPointerEvent<HTMLDivElement>){
   if(turn||!e.isPrimary||e.button!==0)return
   const target=e.target as HTMLElement,button=target.closest('button')
-  if((button&&!button.closest('.journal-photo-collage'))||target.closest('input,textarea,audio,a,.journal-handwriting,.journal-page-voices'))return
+  if((button&&!button.closest('.journal-photo-collage'))||target.closest('input,textarea,audio,a,.journal-page-voices')||!single&&target.closest('.journal-handwriting'))return
   suppressClick.current=false
   gesture.current={x:e.clientX,y:e.clientY,width:e.currentTarget.clientWidth,pointer:e.pointerId,progress:0,active:false}
  }
@@ -88,7 +96,8 @@ export function MemoryJournal(props:Props){
   gesture.current=null
   if(g.active){
    suppressClick.current=true
-   finishTurn(g.direction!,base,g.progress,!cancel&&g.progress>=.22)
+   const commit=single?mobileJournalSwipe(g.x,g.y,e.clientX,e.clientY,g.width)===g.direction:g.progress>=.22
+   finishTurn(g.direction!,base,g.progress,!cancel&&commit)
   }
   if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)
  }
@@ -99,13 +108,16 @@ export function MemoryJournal(props:Props){
   return page?<JournalLeaf key={page.id} page={page} number={number} {...props} passive={passive} read={()=>setReading(page)}/>:<div className="journal-leaf journal-endpaper"><Heart size={32}/><h2>下一页，等我们一起写。</h2><p>故事还长，慢慢收藏。</p>{!passive&&<button onClick={()=>write('diary')}><Feather size={16}/>留下今天的回忆</button>}</div>
  }
  const autoControls=<div className="journal-auto-controls" aria-label="自动翻页设置"><label>自动翻页<select aria-label="自动翻页间隔" value={autoSeconds} onChange={e=>{setAutoSeconds(Number(e.target.value));setAutoPaused(false)}}><option value={0}>不自动翻页</option>{[5,10,15,30,60].map(seconds=><option key={seconds} value={seconds}>每 {seconds} 秒</option>)}</select></label><button disabled={!autoSeconds||pages.length<=step||Boolean(turn)} onClick={()=>{if(autoEnded){setIndex(0);setAutoPaused(false)}else setAutoPaused(value=>!value)}}>{autoPaused||autoEnded?<Play size={14}/>:<Pause size={14}/>} {autoEnded?'从头播放':autoPaused?'继续':'暂停'}</button><span>{!autoSeconds?'手动翻页':autoEnded?'已翻到最后一页':autoPaused?'已暂停':'自动翻阅中'}</span></div>
- return <JournalVoiceProvider photos={photos}><div className="memory-journal">
+ const voicePhotos=[...new Map([...(first?.allPhotos||[]),...(second?.allPhotos||[]),...(reading?.allPhotos||[])].map(photo=>[photo.id,photo])).values()]
+ return <JournalVoiceProvider photos={voicePhotos}><div className="memory-journal">
   <header className="memory-journal-heading"><div><span className="journal-overline">OUR DAYS, BOUND TOGETHER</span><h1>把我们，写成一本书<span>♡</span></h1><p>照片里的瞬间，信里的想念，都留在这一页。</p></div><div className="journal-write-actions"><button className="button secondary" onClick={()=>write('letter')}><Mail size={16}/>写封信</button><button className="button" onClick={()=>write('diary')}><Feather size={16}/>记下今天</button></div></header>
   <div className="journal-shelf"><div className="journal-filters" aria-label="手账内容">{[['all','整本回忆'],['photo','照片'],['diary','日记'],['letter','信件']].map(([value,label])=><button key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}</button>)}</div><label className="journal-search"><Search size={16}/><input type="search" aria-label="搜索手账" placeholder="找一个日子、一句想念" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
   {pages.length?<>
    {single&&autoControls}
+   {single&&<nav className="journal-mobile-navigation" aria-label="手机手动翻页"><button disabled={base===0} onClick={()=>move(-1)}><ChevronLeft size={18}/>上一组</button><span aria-live="polite">{Math.floor(base/step)+1} / {Math.ceil(pages.length/step)}</span><button disabled={base+step>=pages.length} onClick={()=>move(1)}>下一组<ChevronRight size={18}/></button></nav>}
    <section className={'journal-book-scene'+(single?' single-page':'')} aria-label="翻页回忆手账" tabIndex={0} onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==='ArrowRight'){e.preventDefault();move(1)}if(e.key==='ArrowLeft'){e.preventDefault();move(-1)}}}>
     <div className="journal-book-shadow"/><div key={single?base:'desktop'} className={'journal-book depth-book'+(single?' mobile-spread':'')+(turn?.dragging?' is-grabbing':'')} aria-busy={Boolean(turn)} onPointerDown={startDrag} onPointerMove={drag} onPointerUp={e=>endDrag(e)} onPointerCancel={e=>endDrag(e,true)} onLostPointerCapture={e=>{if(gesture.current?.active)endDrag(e,true)}} onDragStart={e=>e.preventDefault()} onClickCapture={e=>{if(suppressClick.current){e.preventDefault();e.stopPropagation();suppressClick.current=false}}}>
+     {single&&<span className="journal-binding-ring" aria-hidden="true"/>}
      <div className="journal-panel journal-panel-left" inert={Boolean(turn)}>{leaf(first,(faces?.underLeft??base)+1)}</div>
      {(!single||second?.layout!=='keepsake')&&<div className="journal-panel journal-panel-right" inert={Boolean(turn)}>{leaf(second,(faces?.underRight??base+1)+1)}</div>}
      {!single&&turn&&<div className={'journal-live-turn '+(turn.direction===1?'live-forward':'live-back')} aria-hidden="true" inert style={{'--turn-angle':`${turn.direction*180*turn.progress*-1}deg`,'--turn-duration':`${turn.duration}ms`} as CSSProperties}><div className="journal-turn-face turn-face-front">{leaf(front,(faces?.front??0)+1,true)}</div><div className="journal-turn-face turn-face-back">{leaf(back,(faces?.back??0)+1,true)}</div><div className="journal-turn-shade" style={{opacity:Math.sin(turn.progress*Math.PI)*.25}}/></div>}
@@ -121,7 +133,7 @@ export function MemoryJournal(props:Props){
 }
 
 function JournalPhotos({photos,open,eager=false}:{photos:Photo[];open:(photo:Photo)=>void;eager?:boolean}){
- return <div className={'journal-photo-collage collage-'+photos.length}>{photos.map((photo,i)=><figure key={photo.id} style={{'--photo-tilt':`${[ -4,3,-2][i%3]}deg`} as React.CSSProperties}><button onClick={()=>open(photo)} aria-label={'查看照片：'+(photo.caption||'那一天')}><CachedImage src={photo.url} alt={photo.caption||'我们的回忆照片'} loading={eager?'eager':'lazy'}/></button><figcaption>{photo.caption||'和你在一起的某一刻'}</figcaption></figure>)}</div>
+ return <div className={'journal-photo-collage collage-'+photos.length}>{photos.map((photo,i)=><figure key={photo.id} style={{'--photo-tilt':`${[ -4,3,-2][i%3]}deg`} as React.CSSProperties}><button onClick={()=>open(photo)} aria-label={'查看照片：'+(photo.caption||'那一天')}><MediaImage photo={photo} alt={photo.caption||'我们的回忆照片'}/></button><figcaption>{isVideoType(photo.content_type)&&'▶ 视频 · '}{photo.caption||'和你在一起的某一刻'}</figcaption></figure>)}</div>
 }
 function JournalLeaf({page,number,read,passive=false,...props}:Props&{page:ScrapbookPage;number:number;read:()=>void;passive?:boolean}){
  const {entry}=page

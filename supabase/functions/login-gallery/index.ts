@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {objectKey,signedRead} from '../_shared/oss.mjs'
-import {readLoginHistory,sampleLoginHistory} from '../_shared/login-history.mjs'
+import {sampleLoginHistory} from '../_shared/login-history.mjs'
 
 // ONLY photos deliberately selected for login-page display are eligible.
 // No diary text, photo captions or original files are exposed.
@@ -18,14 +18,9 @@ Deno.serve(async request=>{
  if(Deno.env.get('PUBLIC_LOGIN_GALLERY_ENABLED')!=='true')return reply({photos:[]})
  if(!config.secret || !config.accessKey)return reply({error:'展示服务尚未配置'},503)
  try{
-  const history=await readLoginHistory(async(cursor:string|null,size:number)=>{
-   let query=client.from('photos').select('id,owner_id,created_at').eq('login_visible',true).eq('ready',true).is('deleted_at',null).order('id',{ascending:true}).limit(size)
-   if(cursor)query=query.gt('id',cursor)
-   const {data,error}=await query
-   if(error)throw error
-   return data||[]
-  })
-  const photos=await Promise.all(sampleLoginHistory(history).map(async(photo:{id:string;owner_id:string})=>({id:photo.id,url:await signedRead(config,objectKey(photo.owner_id,photo.id,'preview'))})))
+  const {data:history,error}=await client.rpc('login_media_sample')
+  if(error)throw error
+  const photos=await Promise.all(sampleLoginHistory(history||[]).map(async(photo:{id:string;owner_id:string})=>({id:photo.id,url:await signedRead(config,objectKey(photo.owner_id,photo.id,'preview'),'GET',Date.now(),300,'image/resize,m_lfit,w_480,h_480/format,webp')})))
   return reply({photos})
  }catch{return reply({error:'展示照片暂时无法读取'},500)}
 })

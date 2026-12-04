@@ -2,6 +2,11 @@ export function journalTurnProgress(startX:number,currentX:number,width:number,d
  const distance=(startX-currentX)*direction
  return Math.max(0,Math.min(1,distance/Math.max(1,width*(single?.75:.5))))
 }
+export function mobileJournalSwipe(startX:number,startY:number,endX:number,endY:number,width:number):1|-1|null{
+ const dx=endX-startX,dy=endY-startY,threshold=Math.max(28,Math.min(52,width*.12))
+ if(Math.abs(dx)<threshold||Math.abs(dx)<Math.abs(dy)*1.25)return null
+ return dx<0?1:-1
+}
 export function journalTurnFaces(base:number,step:number,direction:1|-1){
  return direction===1?{front:base+step-1,back:base+step,underLeft:step===1?base+1:base,underRight:base+step+(step===2?1:0)}
   :{front:base,back:base-1,underLeft:base-step,underRight:base+1}
