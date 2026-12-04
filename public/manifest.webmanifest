@@ -1,0 +1,18 @@
+{
+ "id":"./",
+ "name":"我们的小宇宙",
+ "short_name":"小宇宙",
+ "description":"把照片、日记和我们的小日子，收藏在一起。",
+ "lang":"zh-CN",
+ "start_url":"./?source=pwa",
+ "scope":"./",
+ "display":"standalone",
+ "background_color":"#e6dbc9",
+ "theme_color":"#11162a",
+ "prefer_related_applications":false,
+ "icons":[
+  {"src":"pwa/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+  {"src":"pwa/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+  {"src":"pwa/maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+ ]
+}

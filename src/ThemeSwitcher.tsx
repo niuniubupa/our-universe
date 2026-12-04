@@ -17,6 +17,8 @@ export function useColorTheme(owner?:string){
   for(const [name,value] of Object.entries(themeVariables(id)))document.documentElement.style.setProperty(name,value)
   document.documentElement.dataset.colorTheme=id
   document.documentElement.dataset.themeMode=themeById(id).dark?'dark':'light'
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',themeById(id).stage)
+  document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute('content',themeById(id).dark?'black-translucent':'default')
  },[id])
  function choose(next:string){
   const valid=themeById(next).id;setId(valid)
