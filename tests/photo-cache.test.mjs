@@ -82,3 +82,39 @@ test('fresh login preserves only the returning account cache, without allowing a
  returning.setOwner(null);await returning.flush();
  assert.deepEqual(await s.options.storage.keys(),[]);
 });
+
+test('photo ID lookup hits persisted bytes before requesting a fresh signature',async()=>{
+ const s=setup();const thumb=source('abc')+'&x-oss-process='+encodeURIComponent('image/resize,m_lfit,w_480,h_480/format,webp');
+ s.cache.setOwner('a');await s.cache.get(thumb);await s.cache.flush();
+ const reload=new PhotoPreviewCache(s.options);reload.setOwner('a');
+ const cached=await reload.cachedSource('abc',true);assert.ok(cached);assert.equal(new URL(cached).searchParams.get('Signature'),null);
+ assert.equal(previewKey(cached),previewKey(thumb));assert.match(await reload.get(cached),/^blob:/);assert.equal(s.calls(),1);
+ assert.equal(await reload.cachedSource('abc',false),undefined);
+});
+test('expired cache entries and anonymous lookups do not return private data',async()=>{
+ let now=1000;const s=setup({now:()=>now});s.cache.setOwner('a');await s.cache.get(source());await s.cache.flush();now+=8*86400000;
+ const reload=new PhotoPreviewCache(s.options);assert.equal(await reload.cachedSource('abc',false),undefined);
+ reload.setOwner('a');assert.equal(await reload.cachedSource('abc',false),undefined);
+});
+test('thumbnail and full caches have independent budgets and clear only their own buckets',async()=>{
+ const s=setup();s.cache.setOwner('a');await s.cache.get(source('aaa'));await s.cache.flush();
+ const large=new PhotoPreviewCache({...s.options,prefix:'our-universe-full-previews-v1-',maxEntries:2,maxBytes:12,maxMemoryEntries:1});large.setOwner('a');
+ await large.get(source('bbb'));await large.get(source('ccc'));await large.get(source('ddd'));await large.flush();
+ const bucket=await s.options.storage.open('our-universe-full-previews-v1-a');assert.equal((await bucket.keys()).length,2);
+ assert.ok(await s.cache.cachedSource('aaa',false));await large.clear();
+ assert.deepEqual(await s.options.storage.keys(),['our-universe-previews-v1-a']);assert.equal(await large.cachedSource('ddd',false),undefined);
+});
+test('unsigned sources get a signed fallback when pinned images occupy the memory budget',async()=>{
+ let fallbacks=0;const s=setup({maxMemoryEntries:1,fallback:async url=>{fallbacks++;return url+'?Signature=renewed'}});s.cache.setOwner('a');
+ const release=s.cache.retain(source('aaa'));await s.cache.get(source('aaa'));
+ const unsigned=source('bbb').split('?')[0];assert.match(await s.cache.get(unsigned),/Signature=renewed/);assert.equal(fallbacks,1);release();await s.cache.flush();
+});
+
+test('cache ID lookup recovers from browser eviction and never leaks a late fallback across accounts',async()=>{
+ const s=setup();s.cache.setOwner('a');await s.cache.get(source());await s.cache.flush();
+ const reload=new PhotoPreviewCache(s.options);reload.setOwner('a');assert.ok(await reload.cachedSource('abc',false));
+ const bucket=await s.options.storage.open('our-universe-previews-v1-a');await bucket.delete(previewKey(source()));assert.equal(await reload.cachedSource('abc',false),undefined);
+ let finish;const pending=setup({maxMemoryBytes:1,fallback:()=>new Promise(resolve=>{finish=resolve})});pending.cache.setOwner('a');
+ const work=pending.cache.get(source());while(!finish)await new Promise(resolve=>setTimeout(resolve,0));pending.cache.setOwner('b');finish('old-signed-source');
+ assert.equal(await work,'');await pending.cache.flush();
+});

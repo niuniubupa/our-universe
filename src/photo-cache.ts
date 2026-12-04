@@ -3,7 +3,7 @@ const MAX_AGE=7*86400000
 export function previewKey(source:string){
  try{const url=new URL(source);if(url.protocol!=='https:'||url.hostname!=='our-universe-photos-us.oss-cn-shanghai.aliyuncs.com'||!/^\/couple\/[\da-f-]+\/[\da-f-]+\/preview$/.test(url.pathname))return null;const process=url.searchParams.get('x-oss-process');if(process&&process!=='image/resize,m_lfit,w_480,h_480/format,webp')return null;return url.origin+url.pathname+(process?'?variant=480':'')}catch{return null}
 }
-type Options={storage?:CacheStorage;fetcher?:typeof fetch;createURL?:(blob:Blob)=>string;revokeURL?:(url:string)=>void;now?:()=>number;maxBytes?:number;maxEntries?:number;maxMemoryBytes?:number;maxMemoryEntries?:number;concurrency?:number}
+type Options={fallback?:(source:string)=>Promise<string>;prefix?:string;storage?:CacheStorage;fetcher?:typeof fetch;createURL?:(blob:Blob)=>string;revokeURL?:(url:string)=>void;now?:()=>number;maxBytes?:number;maxEntries?:number;maxMemoryBytes?:number;maxMemoryEntries?:number;concurrency?:number}
 // Preview bytes only. Neither signing credentials nor original files are persisted.
 export class PhotoPreviewCache{
  private pins=new Map<string,number>()
@@ -15,26 +15,49 @@ export class PhotoPreviewCache{
  private writes:Promise<unknown>=Promise.resolve()
  private clearing:Promise<unknown>=Promise.resolve()
  private diskUsage=new Map<string,Map<string,number>>()
+ private index:Promise<Map<string,string>>|undefined
  private active=0
  private waiters:Array<()=>void>=[]
  private listeners=new Set<()=>void>()
  private options:Required<Omit<Options,'storage'>>&Pick<Options,'storage'>
- constructor(options:Options={}){this.options={fetcher:fetch,createURL:blob=>URL.createObjectURL(blob),revokeURL:url=>URL.revokeObjectURL(url),now:Date.now,maxBytes:100*1024*1024,maxEntries:400,maxMemoryBytes:24*1024*1024,maxMemoryEntries:64,concurrency:4,...options}}
+ constructor(options:Options={}){this.options={fallback:async source=>source,prefix:PREFIX,fetcher:fetch,createURL:blob=>URL.createObjectURL(blob),revokeURL:url=>URL.revokeObjectURL(url),now:Date.now,maxBytes:100*1024*1024,maxEntries:400,maxMemoryBytes:24*1024*1024,maxMemoryEntries:64,concurrency:4,...options}}
  subscribe(listener:()=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener)}}
- setOwner(owner:string|null){if(this.owner===owner)return;const previous=this.owner;this.owner=owner||undefined;this.reset();this.clearing=this.purge(previous===undefined && owner?PREFIX+owner:undefined);this.notify()}
- private reset(){this.epoch++;for(const controller of this.controllers)controller.abort();this.controllers.clear();for(const item of this.memory.values())this.options.revokeURL(item.url);this.memory.clear();this.pins.clear();this.pending.clear();this.diskUsage.clear()}
+ setOwner(owner:string|null){if(this.owner===owner)return;const previous=this.owner;this.owner=owner||undefined;this.reset();this.clearing=this.purge(previous===undefined && owner?this.options.prefix+owner:undefined);this.notify()}
+ private reset(){this.epoch++;this.index=undefined;for(const controller of this.controllers)controller.abort();this.controllers.clear();for(const item of this.memory.values())this.options.revokeURL(item.url);this.memory.clear();this.pins.clear();this.pending.clear();this.diskUsage.clear()}
  private notify(){for(const listener of this.listeners)listener()}
  retain(source:string){const key=previewKey(source),epoch=this.epoch;if(key)this.pins.set(key,(this.pins.get(key)||0)+1);return()=>{if(!key||epoch!==this.epoch)return;const count=(this.pins.get(key)||0)-1;if(count>0)this.pins.set(key,count);else this.pins.delete(key)}}
  async clear(){this.reset();this.clearing=this.purge();this.notify();await this.clearing}
- private purge(keep?:string){this.writes=this.writes.catch(()=>{}).then(async()=>{try{const names=await this.options.storage?.keys();await Promise.all((names||[]).filter(name=>name.startsWith(PREFIX)&&name!==keep).map(name=>this.options.storage!.delete(name)))}catch{/* Private browsing may disable storage. */}});return this.writes}
+ private purge(keep?:string){this.writes=this.writes.catch(()=>{}).then(async()=>{try{const names=await this.options.storage?.keys();await Promise.all((names||[]).filter(name=>name.startsWith(this.options.prefix)&&name!==keep).map(name=>this.options.storage!.delete(name)))}catch{/* Private browsing may disable storage. */}});return this.writes}
  peek(source:string){const key=previewKey(source);return key && this.owner?this.memory.get(key)?.url:undefined}
+ // Return only a stable source whose bytes are already cached. No signing or download.
+ async cachedSource(id:string,thumbnail=true):Promise<string|undefined>{
+  if(!this.owner)return
+  const epoch=this.epoch,owner=this.owner,variant=thumbnail?'480':'full'
+  const match=(key:string)=>{const url=new URL(key);return url.pathname.split('/').at(-2)===id&&(url.searchParams.has('variant')?'480':'full')===variant}
+  const source=(key:string)=>key.replace('?variant=480','?x-oss-process='+encodeURIComponent('image/resize,m_lfit,w_480,h_480/format,webp'))
+  for(const key of this.memory.keys())if(match(key))return source(key)
+  await this.clearing
+  if(epoch!==this.epoch)return
+  try{
+   const bucket=await this.options.storage?.open(this.options.prefix+owner)
+   if(!bucket||epoch!==this.epoch)return
+   this.index??=bucket.keys().then(rows=>new Map(rows.map(row=>[row.url,row.url])))
+   const keys=await this.index
+   for(const key of keys.keys())if(match(key)){
+    const response=await bucket.match(key)
+    if(epoch!==this.epoch)return
+    if(response&&this.options.now()-Number(response.headers.get('X-Cached-At')||0)<MAX_AGE)return source(key)
+    keys.delete(key)
+   }
+  }catch{/* An unavailable cache must fall back to the server. */}
+ }
  get(source:string):Promise<string>{
   const key=previewKey(source)
   if(!key || !this.owner)return Promise.resolve(source)
   const hit=this.memory.get(key);if(hit){this.memory.delete(key);this.memory.set(key,hit);return Promise.resolve(hit.url)}
   const pending=this.pending.get(key);if(pending)return pending
   const epoch=this.epoch,owner=this.owner
-  const work=this.load(source,key,owner,epoch,this.pins.has(key)).catch(()=>epoch===this.epoch?source:'').finally(()=>{if(epoch===this.epoch)this.pending.delete(key)})
+  const work=this.load(source,key,owner,epoch,this.pins.has(key)).catch(()=>epoch===this.epoch?source:'').then(url=>url===source&&epoch===this.epoch?this.options.fallback(source):url).catch(()=>epoch===this.epoch?source:'').then(url=>epoch===this.epoch?url:'').finally(()=>{if(epoch===this.epoch)this.pending.delete(key)})
   this.pending.set(key,work);return work
  }
  private async load(source:string,key:string,owner:string,epoch:number,wasPinned:boolean){
@@ -46,7 +69,7 @@ export class PhotoPreviewCache{
    if(epoch!==this.epoch)return ''
    let blob:Blob|undefined
    try{
-    const response=await (await this.options.storage?.open(PREFIX+owner))?.match(key)
+    const response=await (await this.options.storage?.open(this.options.prefix+owner))?.match(key)
     if(response && this.options.now()-Number(response.headers.get('X-Cached-At')||0)<MAX_AGE)blob=await response.blob()
    }catch{/* Storage is optional. */}
    if(epoch!==this.epoch)return ''
@@ -74,15 +97,16 @@ export class PhotoPreviewCache{
   this.writes=this.writes.catch(()=>{}).then(async()=>{
    if(epoch!==this.epoch || !this.options.storage)return
    try{
-    const cache=await this.options.storage.open(PREFIX+owner)
+    const cache=await this.options.storage.open(this.options.prefix+owner)
     if(epoch!==this.epoch)return
     let sizes=this.diskUsage.get(owner)
     if(!sizes){sizes=new Map();for(const request of await cache.keys()){const item=await cache.match(request);sizes.set(request.url,Number(item?.headers.get('X-Photo-Bytes')||0))}this.diskUsage.set(owner,sizes)}
     await cache.delete(key)
     await cache.put(key,new Response(blob,{headers:{'Content-Type':blob.type,'X-Cached-At':String(this.options.now()),'X-Photo-Bytes':String(blob.size)}}))
+    if(this.index)(await this.index).set(key,key)
     sizes.delete(key);sizes.set(key,blob.size)
     let total=[...sizes.values()].reduce((sum,size)=>sum+size,0)
-    while(sizes.size>this.options.maxEntries || total>this.options.maxBytes){const oldest=sizes.entries().next().value;if(!oldest)break;await cache.delete(oldest[0]);sizes.delete(oldest[0]);total-=oldest[1]}
+    while(sizes.size>this.options.maxEntries || total>this.options.maxBytes){const oldest=sizes.entries().next().value;if(!oldest)break;await cache.delete(oldest[0]);if(this.index)(await this.index).delete(oldest[0]);sizes.delete(oldest[0]);total-=oldest[1]}
    }catch{/* Quota/CORS/storage failures must never prevent viewing a photo. */}
   })
  }

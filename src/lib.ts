@@ -1,3 +1,4 @@
+import {cachedPreviewRead} from './cached-preview-read'
 import { LoginSessionStore } from './login-session'
 import { createClient } from '@supabase/supabase-js'
 import { photoError } from './media-errors'
@@ -5,11 +6,14 @@ import { PhotoPreviewCache, SignedPreviewCache } from './photo-cache'
 
 let browserStorage:CacheStorage|undefined
 try{browserStorage=globalThis.caches}catch{/* Some browsers disallow persistent storage. */}
-export const previewCache=new PhotoPreviewCache({storage:browserStorage,fetcher:(input,init)=>fetch(input,init)})
-const signedPreviews=new SignedPreviewCache()
+export const previewCache=new PhotoPreviewCache({storage:browserStorage,fetcher:fetchPreview,fallback:resolvePreviewSource})
+export const fullPreviewCache=new PhotoPreviewCache({prefix:'our-universe-full-previews-v1-',storage:browserStorage,fetcher:fetchPreview,fallback:resolvePreviewSource,maxBytes:24*1024*1024,maxEntries:12,maxMemoryBytes:8*1024*1024,maxMemoryEntries:4,concurrency:2})
+export function imageCache(source:string){try{return new URL(source).searchParams.has('x-oss-process')?previewCache:fullPreviewCache}catch{return previewCache}}
+const signedPreviews=new SignedPreviewCache(),signedFullPreviews=new SignedPreviewCache()
 let signingEpoch=0,signingOwner:string|null=null
-export function setPhotoCacheOwner(owner:string|null){if(owner!==signingOwner){signingEpoch++;signingOwner=owner};previewCache.setOwner(owner);signedPreviews.setOwner(owner)}
-export async function clearPhotoCache(){signedPreviews.clear();await previewCache.clear()}
+export function photoCacheVersion(){return signingEpoch}
+export function setPhotoCacheOwner(owner:string|null){if(owner!==signingOwner){signingEpoch++;signingOwner=owner};previewCache.setOwner(owner);fullPreviewCache.setOwner(owner);signedPreviews.setOwner(owner);signedFullPreviews.setOwner(owner)}
+export async function clearPhotoCache(){signingEpoch++;signedPreviews.clear();signedFullPreviews.clear();await Promise.all([previewCache.clear(),fullPreviewCache.clear()])}
 
 // These are public application identifiers, never administrator credentials.
 const supabaseUrl=import.meta.env.VITE_SUPABASE_URL || 'https://clbmvqhojjuqlkezxrtv.supabase.co'
@@ -36,16 +40,40 @@ export function explain(error: unknown): string {
   return message
 }
 export async function media(body: { action: string; [key: string]: unknown }) {
-  if(body.action==='read' && body.original!==true && body.fullPreview!==true && Array.isArray(body.ids))return signedPreviews.read(body.ids,ids=>queuePreviewReads(ids))
+  if(body.action==='read' && body.original!==true && Array.isArray(body.ids)){
+    const epoch=signingEpoch,full=body.fullPreview===true,cache=full?fullPreviewCache:previewCache
+    return cachedPreviewRead(body.ids,id=>cache.cachedSource(id,!full),ids=>signedReads(ids,full),()=>epoch===signingEpoch)
+  }
   return invokeMedia(body)
 }
-let queuedPreviewReads:Array<{ids:string[];epoch:number;resolve:(r:{urls:Record<string,string>})=>void;reject:(e:unknown)=>void}>=[]
+function signedReads(ids:string[],full:boolean){return (full?signedFullPreviews:signedPreviews).read(ids,missing=>queuePreviewReads(missing,full))}
+// A cached source can be evicted before its image mounts. Sign it on a miss,
+// rather than fetching an unsigned private OSS path or showing a broken image.
+async function resolvePreviewSource(source:string){
+ const url=new URL(source)
+ if(url.searchParams.has('Signature')&&Number(url.searchParams.get('Expires'))*1000>Date.now()+1000)return source
+ const epoch=signingEpoch,id=url.pathname.split('/').at(-2)!,full=!url.searchParams.has('x-oss-process')
+ const result=await signedReads([id],full)
+ if(epoch!==signingEpoch)throw new Error('照片读取已取消')
+ if(!result.urls[id])throw new Error('照片暂不可用')
+ return result.urls[id]
+}
+async function fetchPreview(input:RequestInfo|URL,init?:RequestInit){
+ if(init?.signal?.aborted)throw new Error('照片读取已取消')
+ const source=await resolvePreviewSource(String(input))
+ if(init?.signal?.aborted)throw new Error('照片读取已取消')
+ return fetch(source,init)
+}
+let queuedPreviewReads:Array<{ids:string[];full:boolean;epoch:number;resolve:(r:{urls:Record<string,string>})=>void;reject:(e:unknown)=>void}>=[]
 let previewFlush:ReturnType<typeof setTimeout>|undefined
-function queuePreviewReads(ids:string[]):Promise<{urls:Record<string,string>}>{
- return new Promise((resolve,reject)=>{queuedPreviewReads.push({ids,epoch:signingEpoch,resolve,reject});if(previewFlush)return;previewFlush=setTimeout(async()=>{
+function queuePreviewReads(ids:string[],full=false):Promise<{urls:Record<string,string>}>{
+ return new Promise((resolve,reject)=>{queuedPreviewReads.push({ids,full,epoch:signingEpoch,resolve,reject});if(previewFlush)return;previewFlush=setTimeout(async()=>{
   previewFlush=undefined;const queue=queuedPreviewReads;queuedPreviewReads=[];const epoch=signingEpoch,valid=queue.filter(r=>r.epoch===epoch);for(const r of queue)if(r.epoch!==epoch)r.reject(new Error('登录账号已变化'))
-  const all=[...new Set(valid.flatMap(r=>r.ids))],urls:Record<string,string>={}
-  try{for(let i=0;i<all.length;i+=100){const r=await invokeMedia({action:'read',thumbnail:true,ids:all.slice(i,i+100)});Object.assign(urls,r.urls)}if(epoch!==signingEpoch)throw new Error('登录账号已变化');valid.forEach(r=>r.resolve({urls}))}catch(e){valid.forEach(r=>r.reject(e))}
+  for(const full of [false,true]){
+   const group=valid.filter(r=>r.full===full);if(!group.length)continue
+   const all=[...new Set(group.flatMap(r=>r.ids))],urls:Record<string,string>={}
+   try{for(let i=0;i<all.length;i+=100){if(epoch!==signingEpoch)throw new Error('登录账号已变化');const r=await invokeMedia({action:'read',thumbnail:!full,ids:all.slice(i,i+100)});Object.assign(urls,r.urls)}if(epoch!==signingEpoch)throw new Error('登录账号已变化');group.forEach(r=>r.resolve({urls}))}catch(e){group.forEach(r=>r.reject(e))}
+  }
  },0)})
 }
 async function invokeMedia(body: { action: string; [key: string]: unknown }) {

@@ -1,11 +1,13 @@
+import {schedulePreviewWarmup} from './preview-warmup'
 import {useEffect,useRef,useState} from 'react'
 import {supabase,explain,type Photo} from './lib'
 import {decodePage,mergeMedia,pageCursor} from './media-paging'
 export function useMediaLibrary(owner:string|undefined,active:boolean){
  const [items,setItems]=useState<Photo[]>([]),[loading,setLoading]=useState(false),[error,setError]=useState(''),[hasMore,setHasMore]=useState(true),[changed,setChanged]=useState(false)
  const state=useRef({owner,epoch:0,items:[] as Photo[],cursor:pageCursor([]),busy:false,started:false,hasMore:true})
+ const warmup=useRef<(()=>void)|undefined>(undefined)
  const controller=useRef<AbortController|null>(null)
- useEffect(()=>{controller.current?.abort();const s=state.current;state.current={owner,epoch:s.epoch+1,items:[],cursor:pageCursor([]),busy:false,started:false,hasMore:true};setItems([]);setError('');setLoading(false);setHasMore(true);setChanged(false);window.dispatchEvent(new Event('media-library-reset'));return()=>{controller.current?.abort()}},[owner])
+ useEffect(()=>{warmup.current?.();controller.current?.abort();const s=state.current;state.current={owner,epoch:s.epoch+1,items:[],cursor:pageCursor([]),busy:false,started:false,hasMore:true};setItems([]);setError('');setLoading(false);setHasMore(true);setChanged(false);window.dispatchEvent(new Event('media-library-reset'));return()=>{warmup.current?.();controller.current?.abort()}},[owner])
  async function more(){
   const s=state.current;if(!owner||s.owner!==owner||s.busy||!s.hasMore)return
   s.busy=true;s.started=true;setLoading(true);setError('');const epoch=s.epoch,request=new AbortController();controller.current=request
@@ -14,11 +16,12 @@ export function useMediaLibrary(owner:string|undefined,active:boolean){
    if(error)throw error
    if(state.current!==s||s.epoch!==epoch)return
    const page=decodePage<Photo>(data||[]);s.items=mergeMedia(s.items,page.items);s.cursor=pageCursor(page.items);s.hasMore=page.hasMore;setItems(s.items);setHasMore(s.hasMore)
+   warmup.current?.();warmup.current=schedulePreviewWarmup(page.items.slice(0,6).map(photo=>photo.id))
   }catch(e){if(state.current===s&&!request.signal.aborted)setError(/album_page/.test(explain(e))?'相册分页需要同步更新后台后使用。':explain(e))}
   finally{if(state.current===s){s.busy=false;setLoading(false)}}
  }
  async function refresh(){
-  const s=state.current;controller.current?.abort();state.current={owner,epoch:s.epoch+1,items:[],cursor:pageCursor([]),busy:false,started:false,hasMore:true};setItems([]);setHasMore(true);setChanged(false);await more()
+  const s=state.current;warmup.current?.();controller.current?.abort();state.current={owner,epoch:s.epoch+1,items:[],cursor:pageCursor([]),busy:false,started:false,hasMore:true};setItems([]);setHasMore(true);setChanged(false);await more()
  }
  async function updateLoaded(changedIds?:string[]){
   const s=state.current;if(!s.started||!s.items.length)return

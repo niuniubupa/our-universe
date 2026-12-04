@@ -1,3 +1,5 @@
+import {schedulePreviewWarmup} from './preview-warmup'
+import {adjacentJournalPhotoIds} from './preview-preload'
 import {bindBookTouch,type BookTouchInput} from './book-touch'
 import {MediaImage} from './MediaImage'
 import {isVideoType} from '../supabase/functions/_shared/media-files'
@@ -42,6 +44,7 @@ export function MemoryJournal(props:Props){
  const base=Math.floor(Math.min(anchoredIndex,Math.max(0,pages.length-1))/step)*step
  useLayoutEffect(()=>{pageAnchor.current=pages[base]?.id||'';if(index!==base)setIndex(base)},[base,pages])
  useEffect(()=>{if(!turn&&props.hasMore&&base+step*3>=pages.length)void props.requestMore?.()},[base,pages.length,Boolean(turn),props.hasMore])
+ useEffect(()=>{if(!turn)return schedulePreviewWarmup(adjacentJournalPhotoIds(pages,base,step))},[base,pages,Boolean(turn)])
  const autoEnded=base+step>=pages.length
  const autoMove=useRef(()=>{});autoMove.current=()=>move(1)
  useEffect(()=>{
