@@ -1,3 +1,6 @@
+import {ApprovedPreviewReuse} from './approved-preview-reuse'
+import {AccountDataCache} from './account-data-cache'
+import {PreviewSources} from './preview-sources'
 import {cachedPreviewRead} from './cached-preview-read'
 import { LoginSessionStore } from './login-session'
 import { createClient } from '@supabase/supabase-js'
@@ -6,14 +9,21 @@ import { PhotoPreviewCache, SignedPreviewCache } from './photo-cache'
 
 let browserStorage:CacheStorage|undefined
 try{browserStorage=globalThis.caches}catch{/* Some browsers disallow persistent storage. */}
-export const previewCache=new PhotoPreviewCache({storage:browserStorage,fetcher:fetchPreview,fallback:resolvePreviewSource})
+const approvedLoginReuse=new ApprovedPreviewReuse(browserStorage)
+export function approveLoginPreviews(sources:readonly string[]){approvedLoginReuse.allow(sources)}
+export const accountDataCache=new AccountDataCache(browserStorage)
+export const loginPreviewCache=new PhotoPreviewCache({prefix:'our-universe-login-previews-v1-',readThrough:source=>approvedLoginReuse.match(source),timeoutMs:6000,storage:browserStorage,maxBytes:24*1024*1024,maxEntries:120,maxMemoryBytes:8*1024*1024,maxMemoryEntries:32,concurrency:2})
+loginPreviewCache.setOwner('public')
+const previewSources=new PreviewSources()
+export function peekPreviewSource(id:string,full=false){return previewSources.get(id,full)}
+export const previewCache=new PhotoPreviewCache({storage:browserStorage,fetcher:fetchPreview,fallback:resolvePreviewSource,readThrough:source=>loginPreviewCache.cachedResponse(source)})
 export const fullPreviewCache=new PhotoPreviewCache({prefix:'our-universe-full-previews-v1-',storage:browserStorage,fetcher:fetchPreview,fallback:resolvePreviewSource,maxBytes:24*1024*1024,maxEntries:12,maxMemoryBytes:8*1024*1024,maxMemoryEntries:4,concurrency:2})
 export function imageCache(source:string){try{return new URL(source).searchParams.has('x-oss-process')?previewCache:fullPreviewCache}catch{return previewCache}}
 const signedPreviews=new SignedPreviewCache(),signedFullPreviews=new SignedPreviewCache()
 let signingEpoch=0,signingOwner:string|null=null
 export function photoCacheVersion(){return signingEpoch}
-export function setPhotoCacheOwner(owner:string|null){if(owner!==signingOwner){signingEpoch++;signingOwner=owner};previewCache.setOwner(owner);fullPreviewCache.setOwner(owner);signedPreviews.setOwner(owner);signedFullPreviews.setOwner(owner)}
-export async function clearPhotoCache(){signingEpoch++;signedPreviews.clear();signedFullPreviews.clear();await Promise.all([previewCache.clear(),fullPreviewCache.clear()])}
+export function setPhotoCacheOwner(owner:string|null){if(owner!==signingOwner){signingEpoch++;signingOwner=owner};accountDataCache.setOwner(owner);previewSources.setOwner(owner);previewCache.setOwner(owner);fullPreviewCache.setOwner(owner);signedPreviews.setOwner(owner);signedFullPreviews.setOwner(owner)}
+export async function clearPhotoCache(){signingEpoch++;previewSources.clear();signedPreviews.clear();signedFullPreviews.clear();await Promise.all([previewCache.clear(),fullPreviewCache.clear(),accountDataCache.clear(),loginPreviewCache.clear()])}
 
 // These are public application identifiers, never administrator credentials.
 const supabaseUrl=import.meta.env.VITE_SUPABASE_URL || 'https://clbmvqhojjuqlkezxrtv.supabase.co'
@@ -28,7 +38,7 @@ export const supabase = createClient(
 )
 export type Member = { id: string; display_name: string; slot: number }
 export type Entry = { photo_ids?: string[]; journal_type?: 'diary'|'letter'; id: string; owner_id: string; kind: 'diary' | 'wish' | 'anniversary'; title: string; content: string; event_date: string | null; private: boolean; done: boolean; created_at: string }
-export type Photo = { content_type?:string; duration?:number|null; id: string; owner_id: string; caption: string; province_code?: string | null; taken_on?: string | null; story?: string; login_visible?: boolean; created_at: string; ready: boolean; url?: string }
+export type Photo = { content_type?:string; duration?:number|null; id: string; owner_id: string; caption: string; province_code?: string | null; taken_on?: string | null; story?: string; login_visible?: boolean; created_at: string; ready: boolean; previewReady?:boolean; url?: string }
 export type Message = { id: string; owner_id: string; content: string; created_at: string }
 export const dateText = (value: string) => new Date(value).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
@@ -42,9 +52,17 @@ export function explain(error: unknown): string {
 export async function media(body: { action: string; [key: string]: unknown }) {
   if(body.action==='read' && body.original!==true && Array.isArray(body.ids)){
     const epoch=signingEpoch,full=body.fullPreview===true,cache=full?fullPreviewCache:previewCache
-    return cachedPreviewRead(body.ids,id=>cache.cachedSource(id,!full),ids=>signedReads(ids,full),()=>epoch===signingEpoch)
+    const result=await cachedPreviewRead(body.ids,async id=>(await cache.cachedSource(id,!full))||(!full&&signingOwner?await loginPreviewCache.cachedSource(id,true):undefined),ids=>signedReads(ids,full),()=>epoch===signingEpoch)
+    previewSources.remember(result.urls,full);return result
   }
   return invokeMedia(body)
+}
+export async function cachedPreviewSources(ids:string[]){
+ const epoch=signingEpoch,urls:Record<string,string>={}
+ if(!signingOwner)return urls
+ await Promise.all(ids.map(async id=>{const url=await previewCache.cachedSource(id,true)||await loginPreviewCache.cachedSource(id,true);if(url)urls[id]=url}))
+ if(epoch!==signingEpoch)return {}
+ previewSources.remember(urls);return urls
 }
 function signedReads(ids:string[],full:boolean){return (full?signedFullPreviews:signedPreviews).read(ids,missing=>queuePreviewReads(missing,full))}
 // A cached source can be evicted before its image mounts. Sign it on a miss,

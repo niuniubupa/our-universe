@@ -118,3 +118,12 @@ test('cache ID lookup recovers from browser eviction and never leaks a late fall
  const work=pending.cache.get(source());while(!finish)await new Promise(resolve=>setTimeout(resolve,0));pending.cache.setOwner('b');finish('old-signed-source');
  assert.equal(await work,'');await pending.cache.flush();
 });
+
+test('approved login thumbnails are reused after login without another download, but private bytes stay inaccessible anonymously',async()=>{
+ const s=setup(),publicCache=new PhotoPreviewCache({...s.options,prefix:'our-universe-login-previews-v1-'});publicCache.setOwner('public');
+ const thumb=source('abc')+'&x-oss-process='+encodeURIComponent('image/resize,m_lfit,w_480,h_480/format,webp');await publicCache.get(thumb);await publicCache.flush();
+ const privateCache=new PhotoPreviewCache({...s.options,readThrough:url=>publicCache.cachedResponse(url)});
+ assert.equal(await privateCache.get(thumb),thumb);assert.equal(await privateCache.cachedSource('abc'),undefined);
+ privateCache.setOwner('a');assert.match(await privateCache.get(thumb),/^blob:/);await privateCache.flush();assert.equal(s.calls(),1);
+ privateCache.setOwner(null);await privateCache.flush();assert.equal(await privateCache.cachedSource('abc'),undefined);assert.ok(await publicCache.cachedSource('abc'));
+});

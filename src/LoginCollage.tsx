@@ -1,46 +1,41 @@
+import {canWarmPreviews} from './preview-preload'
 import { useEffect, useRef, useState } from 'react'
 import { Heart, Pause, Play } from 'lucide-react'
-import { supabase } from './lib'
+import {loginPreviewCache} from './lib'
+import {getLoginGallery,peekLoginGallery,peekLoginPicture,prepareLoginPicture,type PreparedLoginPicture} from './login-gallery-cache'
 import { shuffled } from './random-photos'
-import {fillLoginTiles,replaceLoginTile,uniqueLoginPhotos,type LoginPicture} from './login-photo-selection'
+import {fillLoginTiles,replaceLoginTile,type LoginPicture} from './login-photo-selection'
 
 type Picture=LoginPicture
-const TILE_COUNT=48
-const COLUMN_COUNT=6
+function columns(){return window.innerWidth<=600?3:window.innerWidth<=1000?4:6}
 function CollagePhoto({ picture }: { picture?: Picture }) {
  const slot=useRef<HTMLDivElement>(null),[visible,setVisible]=useState(false)
  useEffect(()=>{const el=slot.current;if(!el)return;const observer=new IntersectionObserver(rows=>setVisible(rows.some(row=>row.isIntersecting)),{rootMargin:'200px'});observer.observe(el);return()=>observer.disconnect()},[])
- const [current,setCurrent]=useState<Picture>()
- const [incoming,setIncoming]=useState<Picture>()
- const [ratio,setRatio]=useState<number>()
+ const initial=picture?peekLoginPicture(picture):undefined
+ const [current,setCurrent]=useState<PreparedLoginPicture|undefined>(initial)
+ const [incoming,setIncoming]=useState<PreparedLoginPicture>()
+ const [ratio,setRatio]=useState<number|undefined>(initial?.ratio)
  const [blending,setBlending]=useState(false)
- const currentRef=useRef<Picture | undefined>(undefined)
+ const currentRef=useRef<PreparedLoginPicture|undefined>(initial)
+ useEffect(()=>{const release=current?loginPreviewCache.retain(current.source):undefined,releaseIncoming=incoming?loginPreviewCache.retain(incoming.source):undefined;return()=>{release?.();releaseIncoming?.()}},[current?.source,incoming?.source])
  useEffect(()=>{
-  if(!picture||!visible)return
+  if(!picture){currentRef.current=undefined;setCurrent(undefined);setIncoming(undefined);setRatio(undefined);return}
+  if(!visible)return
   let alive=true
   let firstFrame=0,secondFrame=0
   let finish:ReturnType<typeof setTimeout> | undefined
   setIncoming(undefined);setBlending(false)
-  const image=new Image()
-  image.onload=()=>{
+  void prepareLoginPicture(picture,true).then(next=>{
    if(!alive)return
-   if(!currentRef.current){
-    currentRef.current=picture;setCurrent(picture)
-    setRatio(image.naturalWidth/image.naturalHeight)
-   }else if(currentRef.current.id===picture.id){
-    currentRef.current=picture;setCurrent(picture)
-   }else{
-    setIncoming(picture)
+   if(!currentRef.current){currentRef.current=next;setCurrent(next);setRatio(next.ratio)}
+   else if(currentRef.current.id===next.id){currentRef.current=next;setCurrent(next)}
+   else{
+    setIncoming(next)
     firstFrame=requestAnimationFrame(()=>{secondFrame=requestAnimationFrame(()=>setBlending(true))})
-    finish=setTimeout(()=>{
-     currentRef.current=picture;setCurrent(picture)
-     setIncoming(undefined);setBlending(false)
-    },2100)
+    finish=setTimeout(()=>{currentRef.current=next;setCurrent(next);setIncoming(undefined);setBlending(false)},2100)
    }
-  }
-  // Keep the existing photo if a replacement cannot load.
-  image.src=picture.url
-  return()=>{alive=false;image.onload=null;clearTimeout(finish);cancelAnimationFrame(firstFrame);cancelAnimationFrame(secondFrame)}
+  }).catch(()=>{})
+  return()=>{alive=false;clearTimeout(finish);cancelAnimationFrame(firstFrame);cancelAnimationFrame(secondFrame)}
  },[picture?.id,picture?.url,visible])
  if(!current)return <div ref={slot} className="memory-photo-placeholder"><span/><Heart size={28}/></div>
  return <div ref={slot} className="memory-photo-frame" style={{aspectRatio:ratio}}>
@@ -49,9 +44,11 @@ function CollagePhoto({ picture }: { picture?: Picture }) {
  </div>
 }
 export function LoginCollage({ onMotionChange }: { onMotionChange?: (paused: boolean) => void }) {
- const [pool,setPool]=useState<Picture[]>([])
- const [tiles,setTiles]=useState<Picture[]>([])
- const tileRef=useRef<Picture[]>([])
+ const [columnCount,setColumnCount]=useState(columns),tileCount=columnCount*8
+ const [pool,setPool]=useState<Picture[]>(peekLoginGallery)
+ const [tiles,setTiles]=useState<Picture[]>(()=>fillLoginTiles(peekLoginGallery(),[],tileCount))
+ const tileRef=useRef<Picture[]>(tiles)
+ useEffect(()=>{const resize=()=>setColumnCount(columns());window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize)},[])
  const reservedUntil=useRef(new Map<string,number>())
  const seen=useRef(new Set<string>())
  const [paused,setPaused]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -60,30 +57,28 @@ export function LoginCollage({ onMotionChange }: { onMotionChange?: (paused: boo
   let alive=true
   async function refresh(){
    if(document.visibilityState!=='visible')return
-   const {data,error}=await supabase.functions.invoke('login-gallery',{body:{}})
-   if(error || !Array.isArray(data?.photos) || !alive)return
-   const photos=uniqueLoginPhotos(data.photos as Picture[]);setPool(photos)
-   const next=fillLoginTiles(photos,tileRef.current,TILE_COUNT)
+   let photos:Picture[];try{photos=await getLoginGallery()}catch{return}
+   if(!alive)return;setPool(photos)
+   const next=fillLoginTiles(photos,tileRef.current,tileCount)
    tileRef.current=next;setTiles(next)
    next.forEach(photo=>seen.current.add(photo.id))
   }
   void refresh();const timer=setInterval(()=>void refresh(),180000);document.addEventListener('visibilitychange',refresh)
   return()=>{alive=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
- },[])
+ },[tileCount])
  useEffect(()=>{
   if(paused || pool.length<2)return
   let alive=true
   // Preload replacements; each frame has its own independently renewed timer.
-  const ready=new Map<string,number>()
+  const ready=new Map<string,number>(pool.flatMap(photo=>{const hit=peekLoginPicture(photo);return hit?[[photo.id,hit.ratio] as [string,number]]:[]}))
   let workers=0
   const failed=new Set<string>()
-  const cancelLoads=new Set<()=>void>()
   function warm(){
-   if(!alive||document.hidden||workers>=2||pool.filter(p=>ready.has(p.id)&&!seen.current.has(p.id)).length>=10)return
+   if(!alive||!canWarmPreviews(document.hidden,(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection)||workers>=2||pool.filter(p=>ready.has(p.id)&&!seen.current.has(p.id)).length>=10)return
    const next=pool.find(p=>!ready.has(p.id)&&!warming.has(p.id)&&!failed.has(p.id)&&!seen.current.has(p.id))||pool.find(p=>!ready.has(p.id)&&!warming.has(p.id)&&!failed.has(p.id))
    if(!next)return
    warming.add(next.id);workers++
-   void new Promise<void>(resolve=>{const image=new Image();let timer:ReturnType<typeof setTimeout>;const done=()=>{clearTimeout(timer);image.onload=null;image.onerror=null;cancelLoads.delete(done);resolve()};cancelLoads.add(done);image.onload=()=>{if(alive)ready.set(next.id,image.naturalWidth/image.naturalHeight);done()};image.onerror=()=>{failed.add(next.id);done()};timer=setTimeout(()=>{failed.add(next.id);done()},15000);image.src=next.url}).finally(()=>{workers--;warming.delete(next.id)})
+   void prepareLoginPicture(next).then(photo=>{if(alive)ready.set(next.id,photo.ratio)}).catch(()=>failed.add(next.id)).finally(()=>{workers--;warming.delete(next.id)})
   }
   const warming=new Set<string>()
   const warmTimer=setInterval(()=>{warm();warm()},1000);warm();warm()
@@ -102,7 +97,7 @@ export function LoginCollage({ onMotionChange }: { onMotionChange?: (paused: boo
      for(const [id,until]of reservedUntil.current)if(until<=now)reservedUntil.current.delete(id)
      const blocked=new Set(reservedUntil.current.keys())
      const previous=tileRef.current
-     if(previous[index]&&!blocked.has(previous[index].id)){
+     if(reservedUntil.current.size<(columnCount===3?2:6)&&previous[index]&&!blocked.has(previous[index].id)){
       const result=replaceLoginTile(previous,index,available,visibleIndices,blocked,seen.current,ready,rect.width/rect.height)
       if(result){
        result.changedIds.forEach(id=>{reservedUntil.current.set(id,now+2600);seen.current.add(id)})
@@ -114,13 +109,13 @@ export function LoginCollage({ onMotionChange }: { onMotionChange?: (paused: boo
     schedule(index)
    },delay)
   }
-  shuffled(Array.from({length:Math.min(TILE_COUNT,pool.length)},(_,i)=>i)).forEach((index,order)=>{
+  shuffled(Array.from({length:Math.min(tileCount,pool.length)},(_,i)=>i)).forEach((index,order)=>{
    schedule(index,1800+order*160+Math.random()*650)
   })
-  return()=>{alive=false;timers.forEach(timer=>clearTimeout(timer));clearInterval(warmTimer);cancelLoads.forEach(done=>done())}
- },[pool,paused])
- return <><div className={'memory-photo-backdrop '+(paused?'backdrop-paused':'')} aria-hidden="true"><div className="memory-photo-grid">{Array.from({length:COLUMN_COUNT},(_,column)=><div className={'memory-photo-column memory-photo-column-'+column} key={column}>{Array.from({length:tiles.length?Math.max(0,Math.ceil((tiles.length-column)/COLUMN_COUNT)):TILE_COUNT/COLUMN_COUNT},(_,row)=>{
-  const i=row*COLUMN_COUNT+column
+  return()=>{alive=false;timers.forEach(timer=>clearTimeout(timer));clearInterval(warmTimer)}
+ },[pool,paused,tileCount,columnCount])
+ return <><div className={'memory-photo-backdrop '+(paused?'backdrop-paused':'')} aria-hidden="true"><div className="memory-photo-grid">{Array.from({length:columnCount},(_,column)=><div className={'memory-photo-column memory-photo-column-'+column} key={column}>{Array.from({length:tiles.length?Math.max(0,Math.ceil((tiles.length-column)/columnCount)):8},(_,row)=>{
+  const i=row*columnCount+column
   return <div className={'memory-photo-tile tile-tone-'+i%4} data-photo-index={i} key={i}><CollagePhoto picture={tiles[i]}/></div>
  })}</div>)}</div><div className="memory-photo-veil"/><div className="memory-photo-vignette"/></div><button className="memory-motion-toggle" onClick={()=>setPaused(v=>!v)} aria-label={paused?'开启照片背景动态':'暂停照片背景动态'} aria-pressed={paused}>{paused?<Play size={13}/>:<Pause size={13}/>}<span>{paused?'播放回忆':'暂停回忆'}</span></button></>
 }

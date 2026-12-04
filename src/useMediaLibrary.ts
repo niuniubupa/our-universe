@@ -1,8 +1,9 @@
+import {canWarmPreviews} from './preview-preload'
 import {schedulePreviewWarmup} from './preview-warmup'
 import {useEffect,useRef,useState} from 'react'
 import {supabase,explain,type Photo} from './lib'
 import {decodePage,mergeMedia,pageCursor} from './media-paging'
-export function useMediaLibrary(owner:string|undefined,active:boolean){
+export function useMediaLibrary(owner:string|undefined,active:boolean,prepare=false){
  const [items,setItems]=useState<Photo[]>([]),[loading,setLoading]=useState(false),[error,setError]=useState(''),[hasMore,setHasMore]=useState(true),[changed,setChanged]=useState(false)
  const state=useRef({owner,epoch:0,items:[] as Photo[],cursor:pageCursor([]),busy:false,started:false,hasMore:true})
  const warmup=useRef<(()=>void)|undefined>(undefined)
@@ -31,7 +32,8 @@ export function useMediaLibrary(owner:string|undefined,active:boolean){
    if(state.current!==s||s.busy)return;const byId=new Map(fresh.map(p=>[p.id,p]));s.items=s.items.flatMap(p=>ids.includes(p.id)?byId.has(p.id)?[byId.get(p.id)!]:[]:[p]);setItems(s.items)
   }catch(e){if(state.current===s)setError(explain(e))}
  }
- useEffect(()=>{if(owner&&active&&!state.current.started)void more()},[owner,active])
+ useEffect(()=>{if(owner&&active&&(!state.current.started||!state.current.items.length&&!state.current.busy))void more()},[owner,active])
+ useEffect(()=>{if(!owner||active||!prepare||state.current.started)return;const timer=setTimeout(()=>{if(canWarmPreviews(document.hidden,(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection)&&!document.querySelector('[aria-modal="true"]')&&!state.current.started)void more()},1500);return()=>clearTimeout(timer)},[owner,active,prepare])
  useEffect(()=>{const change=(event:Event)=>{if(state.current.started){const id=(event as CustomEvent<{id?:string}>).detail?.id;if(id)void updateLoaded([id]);else setChanged(true)}};window.addEventListener('media-library-changed',change);return()=>window.removeEventListener('media-library-changed',change)},[])
  return {items,loading,error,hasMore,changed,more,refresh,updateLoaded}
 }

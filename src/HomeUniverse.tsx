@@ -1,3 +1,4 @@
+import {cachedFirst} from './preview-sources'
 import { CachedImage, preloadPhoto, decodePhoto } from './CachedImage'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Camera, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
@@ -51,7 +52,8 @@ export function HomeUniverse(p:Props){
  useEffect(()=>{const query=window.matchMedia('(max-width:680px)');const change=()=>setCompact(query.matches);query.addEventListener('change',change);return()=>query.removeEventListener('change',change)},[])
  const [wallIds,setWallIds]=useState<string[]>([])
  const photoKey=p.photos.map(photo=>photo.id).join(',')
- const orderedIds=useMemo(()=>shuffled(p.photos).map(photo=>photo.id),[photoKey])
+ const previousOrder=useRef<string[]>([])
+ const orderedIds=useMemo(()=>{const known=new Set(p.photos.map(photo=>photo.id)),kept=previousOrder.current.filter(id=>known.has(id)),seen=new Set(kept);const additions=cachedFirst(shuffled(p.photos.filter(photo=>!seen.has(photo.id))),photo=>Boolean(photo.previewReady)).map(photo=>photo.id);previousOrder.current=[...kept,...additions];return previousOrder.current},[photoKey])
  const ordered=orderedIds.map(id=>p.photos.find(photo=>photo.id===id)).filter((photo):photo is Photo=>Boolean(photo))
  const currentMode=modes.findIndex(item=>item.id===mode)
  useEffect(()=>{

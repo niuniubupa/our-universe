@@ -71,3 +71,5 @@
   .memory-login .welcome-main { gap: 65px; }
 }
 @media(prefers-reduced-motion:reduce) { .memory-photo-incoming { transition: none; } }
+
+@media(max-width:600px){.memory-login .welcome-card{backdrop-filter:none;-webkit-backdrop-filter:none}}

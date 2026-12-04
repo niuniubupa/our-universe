@@ -3,7 +3,7 @@ const MAX_AGE=7*86400000
 export function previewKey(source:string){
  try{const url=new URL(source);if(url.protocol!=='https:'||url.hostname!=='our-universe-photos-us.oss-cn-shanghai.aliyuncs.com'||!/^\/couple\/[\da-f-]+\/[\da-f-]+\/preview$/.test(url.pathname))return null;const process=url.searchParams.get('x-oss-process');if(process&&process!=='image/resize,m_lfit,w_480,h_480/format,webp')return null;return url.origin+url.pathname+(process?'?variant=480':'')}catch{return null}
 }
-type Options={fallback?:(source:string)=>Promise<string>;prefix?:string;storage?:CacheStorage;fetcher?:typeof fetch;createURL?:(blob:Blob)=>string;revokeURL?:(url:string)=>void;now?:()=>number;maxBytes?:number;maxEntries?:number;maxMemoryBytes?:number;maxMemoryEntries?:number;concurrency?:number}
+type Options={timeoutMs?:number;readThrough?:(source:string)=>Promise<Response|undefined>;fallback?:(source:string)=>Promise<string>;prefix?:string;storage?:CacheStorage;fetcher?:typeof fetch;createURL?:(blob:Blob)=>string;revokeURL?:(url:string)=>void;now?:()=>number;maxBytes?:number;maxEntries?:number;maxMemoryBytes?:number;maxMemoryEntries?:number;concurrency?:number}
 // Preview bytes only. Neither signing credentials nor original files are persisted.
 export class PhotoPreviewCache{
  private pins=new Map<string,number>()
@@ -20,7 +20,7 @@ export class PhotoPreviewCache{
  private waiters:Array<()=>void>=[]
  private listeners=new Set<()=>void>()
  private options:Required<Omit<Options,'storage'>>&Pick<Options,'storage'>
- constructor(options:Options={}){this.options={fallback:async source=>source,prefix:PREFIX,fetcher:fetch,createURL:blob=>URL.createObjectURL(blob),revokeURL:url=>URL.revokeObjectURL(url),now:Date.now,maxBytes:100*1024*1024,maxEntries:400,maxMemoryBytes:24*1024*1024,maxMemoryEntries:64,concurrency:4,...options}}
+ constructor(options:Options={}){this.options={timeoutMs:15000,readThrough:async()=>undefined,fallback:async source=>source,prefix:PREFIX,fetcher:fetch,createURL:blob=>URL.createObjectURL(blob),revokeURL:url=>URL.revokeObjectURL(url),now:Date.now,maxBytes:100*1024*1024,maxEntries:400,maxMemoryBytes:24*1024*1024,maxMemoryEntries:64,concurrency:4,...options}}
  subscribe(listener:()=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener)}}
  setOwner(owner:string|null){if(this.owner===owner)return;const previous=this.owner;this.owner=owner||undefined;this.reset();this.clearing=this.purge(previous===undefined && owner?this.options.prefix+owner:undefined);this.notify()}
  private reset(){this.epoch++;this.index=undefined;for(const controller of this.controllers)controller.abort();this.controllers.clear();for(const item of this.memory.values())this.options.revokeURL(item.url);this.memory.clear();this.pins.clear();this.pending.clear();this.diskUsage.clear()}
@@ -51,6 +51,13 @@ export class PhotoPreviewCache{
    }
   }catch{/* An unavailable cache must fall back to the server. */}
  }
+ async cachedResponse(source:string):Promise<Response|undefined>{
+  const key=previewKey(source),epoch=this.epoch,owner=this.owner
+  if(!key||!owner)return
+  await this.clearing;await this.writes
+  if(epoch!==this.epoch)return
+  try{const response=await(await this.options.storage?.open(this.options.prefix+owner))?.match(key);if(epoch===this.epoch&&response&&this.options.now()-Number(response.headers.get('X-Cached-At')||0)<MAX_AGE)return response}catch{}
+ }
  get(source:string):Promise<string>{
   const key=previewKey(source)
   if(!key || !this.owner)return Promise.resolve(source)
@@ -72,10 +79,11 @@ export class PhotoPreviewCache{
     const response=await (await this.options.storage?.open(this.options.prefix+owner))?.match(key)
     if(response && this.options.now()-Number(response.headers.get('X-Cached-At')||0)<MAX_AGE)blob=await response.blob()
    }catch{/* Storage is optional. */}
+   if(!blob){const shared=await this.options.readThrough(source);if(epoch!==this.epoch)return '';if(shared){blob=await shared.blob();if(blob.size<=this.options.maxBytes)this.persist(key,blob,owner,epoch)}}
    if(epoch!==this.epoch)return ''
    if(!blob){
     const controller=new AbortController();this.controllers.add(controller)
-    const timeout=setTimeout(()=>controller.abort(),15000)
+    const timeout=setTimeout(()=>controller.abort(),this.options.timeoutMs)
     try{const response=await this.options.fetcher(source,{mode:'cors',credentials:'omit',signal:controller.signal,cache:'default'});if(!response.ok || !response.headers.get('Content-Type')?.startsWith('image/'))return source;blob=await response.blob()}finally{clearTimeout(timeout);this.controllers.delete(controller)}
     if(epoch!==this.epoch)return ''
     if(blob.size<=this.options.maxBytes)this.persist(key,blob,owner,epoch)

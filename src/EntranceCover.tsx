@@ -1,9 +1,11 @@
+import {warmLoginGallery} from './login-gallery-cache'
 import {useEffect,useRef,useState,type ReactNode} from 'react'
 import './entrance-cover.css'
 const asset=(name:string)=>`${import.meta.env.BASE_URL}entrance/${name}`
 export function EntranceCover({enter}:{enter:()=>void}){
  const [awake,setAwake]=useState(false),[leaving,setLeaving]=useState(false),[ready,setReady]=useState(false),[failed,setFailed]=useState(false)
  const image=useRef<HTMLImageElement>(null)
+ useEffect(()=>warmLoginGallery(),[])
  const pending=useRef<ReturnType<typeof setTimeout>[]>([]),locked=useRef(false)
  useEffect(()=>{if(image.current?.complete&&image.current.naturalWidth)setReady(true);return()=>pending.current.forEach(clearTimeout)},[])
  function open(){if(locked.current)return;locked.current=true;setAwake(true);pending.current=[setTimeout(()=>setLeaving(true),240),setTimeout(enter,700)]}

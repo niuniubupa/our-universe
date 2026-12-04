@@ -1,3 +1,5 @@
+import {cachedFirst} from './preview-sources'
+import {cachedPreviewSources,accountDataCache} from './lib'
 import {LoginSessionSettings} from './LoginSessionSettings'
 import {EntranceGate} from './EntranceCover'
 import {useMediaLibrary} from './useMediaLibrary'
@@ -92,7 +94,7 @@ function App() {
   const batchOpen = useRef(false)
   batchOpen.current = batchFiles.length > 0
   const user = session?.user
-  const library=useMediaLibrary(allowed?user?.id:undefined,tab==='photos'||tab==='diary')
+  const library=useMediaLibrary(allowed?user?.id:undefined,tab==='photos'||tab==='diary',tab==='home'&&photos.length>0)
   const libraryScroll=useRef({photos:0,diary:0})
   useEffect(()=>{libraryScroll.current={photos:0,diary:0}},[user?.id])
   const colorTheme=useColorTheme(user?.id)
@@ -130,16 +132,26 @@ function App() {
   async function loadPhotos() {
     if(!currentUserId.current)return
     const token=reads.current.begin('photos')
-    const { data, error } = await supabase.rpc('home_media_sample',{p_limit:72})
+    const fresh=supabase.rpc('home_media_sample',{p_limit:72}).then(result=>result)
+    const snapshot=await accountDataCache.get<Photo[]>('home-media')
+    if(snapshot?.length&&reads.current.current(token)){
+      const saved=await cachedPreviewSources(snapshot.map(photo=>photo.id))
+      if(reads.current.current(token)){const ready=snapshot.filter(photo=>saved[photo.id]).map(photo=>({...photo,url:saved[photo.id],previewReady:true}));if(ready.length)applyPhotos(ready)}
+    }
+    const {data,error}=await fresh
     if(!reads.current.current(token))return
     if (error?.message?.includes('taken_on')) throw new Error('照片信息功能需要先升级数据库：请在 SQL Editor 运行 002_photo_metadata.sql，保留现有照片')
     if (error) throw error
-    const items: Photo[] = data || []
-    if (items.length) {
-      let signed
-      try{signed=await media({ action: 'read', ids: items.map(p => p.id) })}catch(error){if(reads.current.current(token))throw error;return}
-      if (reads.current.current(token)) applyPhotos(items.map(p => ({ ...p, url: signed.urls[p.id] })))
-    } else if (reads.current.current(token)) applyPhotos([])
+    const items:Photo[]=data||[]
+    void accountDataCache.put('home-media',items.map(({url,previewReady,...photo})=>photo))
+    if(items.length){
+      const cached=await cachedPreviewSources(items.map(photo=>photo.id))
+      if(!reads.current.current(token))return
+      const ready=items.filter(photo=>cached[photo.id]).map(photo=>({...photo,url:cached[photo.id],previewReady:true}))
+      if(ready.length)applyPhotos(ready)
+      const signed=await media({action:'read',ids:items.map(photo=>photo.id)})
+      if(reads.current.current(token))applyPhotos(cachedFirst(items.map(photo=>({...photo,url:signed.urls[photo.id],previewReady:Boolean(cached[photo.id])})),photo=>photo.previewReady))
+    }else if(reads.current.current(token))applyPhotos([])
   }
   useEffect(() => {
     let alive = true
