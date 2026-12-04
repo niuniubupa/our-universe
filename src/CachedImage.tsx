@@ -22,3 +22,10 @@ export function CachedImage({src,loading,...props}:ImgHTMLAttributes<HTMLImageEl
 export function preloadPhoto(source:string){
  return previewCache.get(source).then(url=>new Promise<string>(resolve=>{const image=new Image();image.onload=()=>resolve(url);image.onerror=()=>resolve(url);image.src=url}))
 }
+
+export async function decodePhoto(source:string){
+ const url=await previewCache.get(source)
+ const image=new Image();image.src=url
+ await image.decode()
+ return url
+}

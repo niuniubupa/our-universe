@@ -3,8 +3,10 @@ import {ArrowUpRight,BookOpen,ChevronLeft,ChevronRight,Feather,Heart,LockKeyhole
 import type {Entry,Photo} from './lib'
 import {CachedImage} from './CachedImage'
 import {VoicePlayer} from './VoiceNotes'
+import {JournalVoiceProvider,JournalPhotoVoices} from './JournalVoices'
 import {buildScrapbook,type ScrapbookPage} from './scrapbook'
 import {journalTurnProgress,journalTurnFaces} from './journal-turn'
+import {photoMemoryText} from './journal-dedup'
 import type {PointerEvent as ReactPointerEvent,CSSProperties} from 'react'
 import './memory-journal.css'
 import './journal-depth.css'
@@ -24,7 +26,7 @@ export function MemoryJournal(props:Props){
  const gesture=useRef<{x:number;y:number;width:number;pointer:number;direction?:1|-1;progress:number;active:boolean}|null>(null)
  const suppressClick=useRef(false)
  const timers=useRef<ReturnType<typeof setTimeout>[]>([])
- const single=useSinglePage(),step=single?1:2
+ const single=useSinglePage(),step=2
  const [autoSeconds,setAutoSeconds]=useState(15),[autoPaused,setAutoPaused]=useState(false)
  const pages=useMemo(()=>allPages.filter(p=>(filter==='all'||(filter==='photo'?p.allPhotos.length>0:p.kind===filter))&&(!query.trim()||`${p.title} ${p.fullText} ${p.date}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))),[allPages,filter,query])
  const base=Math.floor(Math.min(index,Math.max(0,pages.length-1))/step)*step
@@ -49,6 +51,7 @@ export function MemoryJournal(props:Props){
  useEffect(()=>()=>timers.current.forEach(clearTimeout),[])
  useEffect(()=>{setTurn(null);gesture.current=null;timers.current.forEach(clearTimeout);timers.current=[]},[single,pages.length])
  function finishTurn(direction:1|-1,source:number,progress:number,commit:boolean){
+  if(single){if(commit)setIndex(source+direction*step);setTurn(null);timers.current=[setTimeout(()=>{suppressClick.current=false;timers.current=[]},200)];return}
   const duration=Math.max(220,Math.round(920*Math.abs((commit?1:0)-progress)))
   setTurn({direction,source,progress:commit?1:0,dragging:false,duration})
   timers.current=[setTimeout(()=>{if(commit)setIndex(source+direction*step);setTurn(null);suppressClick.current=false;timers.current=[]},duration+35)]
@@ -56,6 +59,7 @@ export function MemoryJournal(props:Props){
  function move(direction:1|-1){
   const next=base+direction*step
   if(turn||next<0||next>=pages.length)return
+  if(single){setIndex(next);return}
   setTurn({direction,source:base,progress:0,dragging:true,duration:0})
   timers.current=[setTimeout(()=>finishTurn(direction,base,0,true),30)]
  }
@@ -77,7 +81,7 @@ export function MemoryJournal(props:Props){
    g.direction=direction;g.active=true;e.currentTarget.setPointerCapture(e.pointerId)
   }
   e.preventDefault();g.progress=journalTurnProgress(g.x,e.clientX,g.width,g.direction!,single)
-  setTurn({direction:g.direction!,source:base,progress:g.progress,dragging:true,duration:0})
+  if(!single)setTurn({direction:g.direction!,source:base,progress:g.progress,dragging:true,duration:0})
  }
  function endDrag(e:ReactPointerEvent<HTMLDivElement>,cancel=false){
   const g=gesture.current;if(!g||g.pointer!==e.pointerId)return
@@ -94,24 +98,26 @@ export function MemoryJournal(props:Props){
  function leaf(page:ScrapbookPage|undefined,number:number,passive=false){
   return page?<JournalLeaf key={page.id} page={page} number={number} {...props} passive={passive} read={()=>setReading(page)}/>:<div className="journal-leaf journal-endpaper"><Heart size={32}/><h2>下一页，等我们一起写。</h2><p>故事还长，慢慢收藏。</p>{!passive&&<button onClick={()=>write('diary')}><Feather size={16}/>留下今天的回忆</button>}</div>
  }
- return <div className="memory-journal">
+ const autoControls=<div className="journal-auto-controls" aria-label="自动翻页设置"><label>自动翻页<select aria-label="自动翻页间隔" value={autoSeconds} onChange={e=>{setAutoSeconds(Number(e.target.value));setAutoPaused(false)}}><option value={0}>不自动翻页</option>{[5,10,15,30,60].map(seconds=><option key={seconds} value={seconds}>每 {seconds} 秒</option>)}</select></label><button disabled={!autoSeconds||pages.length<=step||Boolean(turn)} onClick={()=>{if(autoEnded){setIndex(0);setAutoPaused(false)}else setAutoPaused(value=>!value)}}>{autoPaused||autoEnded?<Play size={14}/>:<Pause size={14}/>} {autoEnded?'从头播放':autoPaused?'继续':'暂停'}</button><span>{!autoSeconds?'手动翻页':autoEnded?'已翻到最后一页':autoPaused?'已暂停':'自动翻阅中'}</span></div>
+ return <JournalVoiceProvider photos={photos}><div className="memory-journal">
   <header className="memory-journal-heading"><div><span className="journal-overline">OUR DAYS, BOUND TOGETHER</span><h1>把我们，写成一本书<span>♡</span></h1><p>照片里的瞬间，信里的想念，都留在这一页。</p></div><div className="journal-write-actions"><button className="button secondary" onClick={()=>write('letter')}><Mail size={16}/>写封信</button><button className="button" onClick={()=>write('diary')}><Feather size={16}/>记下今天</button></div></header>
   <div className="journal-shelf"><div className="journal-filters" aria-label="手账内容">{[['all','整本回忆'],['photo','照片'],['diary','日记'],['letter','信件']].map(([value,label])=><button key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}</button>)}</div><label className="journal-search"><Search size={16}/><input type="search" aria-label="搜索手账" placeholder="找一个日子、一句想念" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
   {pages.length?<>
+   {single&&autoControls}
    <section className={'journal-book-scene'+(single?' single-page':'')} aria-label="翻页回忆手账" tabIndex={0} onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==='ArrowRight'){e.preventDefault();move(1)}if(e.key==='ArrowLeft'){e.preventDefault();move(-1)}}}>
-    <div className="journal-book-shadow"/><div className={'journal-book depth-book'+(turn?.dragging?' is-grabbing':'')} aria-busy={Boolean(turn)} onPointerDown={startDrag} onPointerMove={drag} onPointerUp={e=>endDrag(e)} onPointerCancel={e=>endDrag(e,true)} onLostPointerCapture={e=>{if(gesture.current?.active)endDrag(e,true)}} onDragStart={e=>e.preventDefault()} onClickCapture={e=>{if(suppressClick.current){e.preventDefault();e.stopPropagation();suppressClick.current=false}}}>
+    <div className="journal-book-shadow"/><div key={single?base:'desktop'} className={'journal-book depth-book'+(single?' mobile-spread':'')+(turn?.dragging?' is-grabbing':'')} aria-busy={Boolean(turn)} onPointerDown={startDrag} onPointerMove={drag} onPointerUp={e=>endDrag(e)} onPointerCancel={e=>endDrag(e,true)} onLostPointerCapture={e=>{if(gesture.current?.active)endDrag(e,true)}} onDragStart={e=>e.preventDefault()} onClickCapture={e=>{if(suppressClick.current){e.preventDefault();e.stopPropagation();suppressClick.current=false}}}>
      <div className="journal-panel journal-panel-left" inert={Boolean(turn)}>{leaf(first,(faces?.underLeft??base)+1)}</div>
-     {!single&&<div className="journal-panel journal-panel-right" inert={Boolean(turn)}>{leaf(second,(faces?.underRight??base+1)+1)}</div>}
-     {turn&&<div className={'journal-live-turn '+(turn.direction===1?'live-forward':'live-back')} aria-hidden="true" inert style={{'--turn-angle':`${turn.direction*180*turn.progress*-1}deg`,'--turn-duration':`${turn.duration}ms`} as CSSProperties}><div className="journal-turn-face turn-face-front">{leaf(front,(faces?.front??0)+1,true)}</div><div className="journal-turn-face turn-face-back">{leaf(back,(faces?.back??0)+1,true)}</div><div className="journal-turn-shade" style={{opacity:Math.sin(turn.progress*Math.PI)*.25}}/></div>}
+     {(!single||second?.layout!=='keepsake')&&<div className="journal-panel journal-panel-right" inert={Boolean(turn)}>{leaf(second,(faces?.underRight??base+1)+1)}</div>}
+     {!single&&turn&&<div className={'journal-live-turn '+(turn.direction===1?'live-forward':'live-back')} aria-hidden="true" inert style={{'--turn-angle':`${turn.direction*180*turn.progress*-1}deg`,'--turn-duration':`${turn.duration}ms`} as CSSProperties}><div className="journal-turn-face turn-face-front">{leaf(front,(faces?.front??0)+1,true)}</div><div className="journal-turn-face turn-face-back">{leaf(back,(faces?.back??0)+1,true)}</div><div className="journal-turn-shade" style={{opacity:Math.sin(turn.progress*Math.PI)*.25}}/></div>}
     </div>
-    <p className="journal-drag-hint">拖动书页边缘翻页 · 也可使用下方箭头</p>
+    <p className="journal-drag-hint">{single?'照片与文字上下展示 · 左右滑动切换回忆':'拖动书页边缘翻页 · 也可使用下方箭头'}</p>
    </section>
-   <nav className="journal-pagination" aria-label="手账翻页"><button aria-label="上一页" disabled={base===0||Boolean(turn)} onClick={()=>move(-1)}><ChevronLeft size={19}/></button><div aria-live="polite"><strong>{base+1}{!single&&second?` — ${base+2}`:''}</strong><span> / {pages.length} 页</span></div><button aria-label="下一页" disabled={base+step>=pages.length||Boolean(turn)} onClick={()=>move(1)}><ChevronRight size={19}/></button></nav>
-   <div className="journal-auto-controls" aria-label="自动翻页设置"><label>自动翻页<select aria-label="自动翻页间隔" value={autoSeconds} onChange={e=>{setAutoSeconds(Number(e.target.value));setAutoPaused(false)}}><option value={0}>不自动翻页</option>{[5,10,15,30,60].map(seconds=><option key={seconds} value={seconds}>每 {seconds} 秒</option>)}</select></label><button disabled={!autoSeconds||pages.length<=step||Boolean(turn)} onClick={()=>{if(autoEnded){setIndex(0);setAutoPaused(false)}else setAutoPaused(value=>!value)}}>{autoPaused||autoEnded?<Play size={14}/>:<Pause size={14}/>} {autoEnded?'从头播放':autoPaused?'继续':'暂停'}</button><span>{!autoSeconds?'手动翻页':autoEnded?'已翻到最后一页':autoPaused?'已暂停':'自动翻阅中'}</span></div>
+   <nav className="journal-pagination" aria-label="手账翻页"><button aria-label="上一页" disabled={base===0||Boolean(turn)} onClick={()=>move(-1)}><ChevronLeft size={19}/></button><div aria-live="polite"><strong>{base+1}{second?` — ${base+2}`:''}</strong><span> / {pages.length} 页</span></div><button aria-label="下一页" disabled={base+step>=pages.length||Boolean(turn)} onClick={()=>move(1)}><ChevronRight size={19}/></button></nav>
+   {!single&&autoControls}
    <p className="journal-footnote"><BookOpen size={13}/>翻一页，回到那一天<span>私人日记依然只属于你</span></p>
   </>:<div className="journal-empty"><BookOpen size={42}/><h2>{allPages.length?'这一页暂时没有找到':'我们的故事，从这里开始'}</h2><p>{allPages.length?'换个词，或看看整本回忆。':'相册里的照片会自动入册，也可以先写一封信。'}</p><button className="button" onClick={()=>allPages.length?(setQuery(''),setFilter('all')):write('diary')}>{allPages.length?'查看全部回忆':'写下第一篇'}</button></div>}
   {reading&&<JournalReader key={reading.id} page={reading} {...props} close={()=>setReading(null)}/>}
- </div>
+ </div></JournalVoiceProvider>
 }
 
 function JournalPhotos({photos,open,eager=false}:{photos:Photo[];open:(photo:Photo)=>void;eager?:boolean}){
@@ -126,7 +132,7 @@ function JournalLeaf({page,number,read,passive=false,...props}:Props&{page:Scrap
   {Boolean(page.photos.length)&&<JournalPhotos photos={page.photos} open={props.openPhoto} eager={passive}/>}
   {page.layout==='writing'&&<div className="journal-handwriting"><p>{page.text||'照片已经替我们记住这一刻，想说的话可以慢慢补上。'}</p></div>}{page.layout==='keepsake'&&<div className="journal-quiet-page"><Heart size={38}/><p>故事还在继续，<br/>想说的话写在另一页。</p></div>}
   {page.missingPhotos>0&&page.part===0&&<small className="journal-unavailable">有 {page.missingPhotos} 张关联照片暂不可用，文字仍完整保留。</small>}
-  <div className="journal-page-voices">{!passive&&page.layout==='writing'&&page.part===0&&(entry?<VoicePlayer target={{entryId:entry.id}}/>:page.allPhotos.map(photo=><VoicePlayer key={photo.id} target={{photoId:photo.id}}/>))}</div>
+  <div className="journal-page-voices">{!passive&&page.layout==='writing'&&page.part===0&&(entry?<VoicePlayer target={{entryId:entry.id}}/>:<JournalPhotoVoices photos={page.allPhotos}/>)}</div>
   <footer className="journal-leaf-footer"><span>{entry?props.author(entry.owner_id):'我们的小小收藏'}{page.parts>1&&` · ${page.part+1}/${page.parts}`}</span><button onClick={read}>展开阅读<ArrowUpRight size={13}/></button><i>{number}</i></footer>
  </article>
 }
@@ -140,5 +146,5 @@ function JournalReader({page,close,...props}:Props&{page:ScrapbookPage;close:()=
  return <div className="modal-backdrop journal-reader-backdrop" onClick={close}><section ref={dialog} className="journal-reader" role="dialog" aria-modal="true" aria-labelledby="journal-read-title" onClick={e=>e.stopPropagation()} onKeyDown={e=>{
   if(e.key==='Escape'){e.stopPropagation();close()}
   if(e.key==='Tab'){const buttons=Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled),audio')||[]);if(e.shiftKey&&document.activeElement===buttons[0]){e.preventDefault();buttons.at(-1)?.focus()}else if(!e.shiftKey&&document.activeElement===buttons.at(-1)){e.preventDefault();buttons[0]?.focus()}}
- }}><header><div><span>{page.date||'某一天'} · {labels[page.kind]}{entry?.private?' · 仅自己可见':''}</span><h2 id="journal-read-title">{page.title}</h2></div><button aria-label="关闭阅读" onClick={close}><X/></button></header><div className="journal-reader-body"><JournalPhotos photos={page.allPhotos} open={photo=>{close();props.openPhoto(photo)}}/><p>{page.fullText||'这一刻，照片已经替我们记住。'}</p>{entry&&<VoicePlayer target={{entryId:entry.id}}/>}{page.allPhotos.map(photo=><div className="journal-photo-record" key={photo.id}><strong>{photo.caption||'照片回忆'}</strong>{entry&&photo.story&&<p>{photo.story}</p>}<VoicePlayer target={{photoId:photo.id}}/><button onClick={()=>{close();props.editPhoto(photo)}}>编辑照片信息</button></div>)}</div><footer>{entry&&entry.owner_id===props.userId&&<><button className="button" disabled={props.busy} onClick={()=>{close();props.edit(entry)}}><Feather size={15}/>编辑{page.kind==='letter'?'信件':'日记'}与语音</button><button className="button secondary" disabled={props.busy} onClick={()=>{if(window.confirm('将这篇记录移入回收站？相册照片会继续保留。')){close();props.archive(entry)}}}>移入回收站</button></>}<button className="button secondary" onClick={close}>合上这一页</button></footer></section></div>
+ }}><header><div><span>{page.date||'某一天'} · {labels[page.kind]}{entry?.private?' · 仅自己可见':''}</span><h2 id="journal-read-title">{page.title}</h2></div><button aria-label="关闭阅读" onClick={close}><X/></button></header><div className="journal-reader-body"><JournalPhotos photos={page.allPhotos} open={photo=>{close();props.openPhoto(photo)}}/><p>{page.fullText||'这一刻，照片已经替我们记住。'}</p>{entry&&<VoicePlayer target={{entryId:entry.id}}/>}{entry&&<p>{photoMemoryText(page.allPhotos.filter(photo=>photo.story))}</p>}<JournalPhotoVoices photos={page.allPhotos}/>{page.allPhotos.map(photo=><div className="journal-photo-record" key={photo.id}><strong>{photo.caption||'照片回忆'}</strong><button onClick={()=>{close();props.editPhoto(photo)}}>编辑照片信息</button></div>)}</div><footer>{entry&&entry.owner_id===props.userId&&<><button className="button" disabled={props.busy} onClick={()=>{close();props.edit(entry)}}><Feather size={15}/>编辑{page.kind==='letter'?'信件':'日记'}与语音</button><button className="button secondary" disabled={props.busy} onClick={()=>{if(window.confirm('将这篇记录移入回收站？相册照片会继续保留。')){close();props.archive(entry)}}}>移入回收站</button></>}<button className="button secondary" onClick={close}>合上这一页</button></footer></section></div>
 }

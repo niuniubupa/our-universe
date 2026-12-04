@@ -1,4 +1,5 @@
 import {shanghaiCalendarDate} from './calendar-date.ts'
+import {photoMemoryText} from './journal-dedup.ts'
 import type {Entry,Photo} from './lib'
 export type ScrapbookPage={layout:'photos'|'writing'|'keepsake';id:string;kind:'photo'|'diary'|'letter';date:string;title:string;text:string;fullText:string;photos:Photo[];allPhotos:Photo[];entry?:Entry;part:number;parts:number;missingPhotos:number}
 export function splitJournalText(text:string,size=850){
@@ -15,10 +16,10 @@ export function buildScrapbook(entries:Entry[],photos:Photo[]):ScrapbookPage[]{
  }
  const days=new Map<string,Photo[]>()
  for(const photo of available.values())if(!linked.has(photo.id)){const date=photo.taken_on||'';days.set(date,[...(days.get(date)||[]),photo])}
- for(const [date,items]of days)for(let start=0;start<items.length;start+=3){
-  const attached=items.slice(start,start+3),fullText=attached.map(p=>[p.caption,p.story].filter(Boolean).join('\n')).filter(Boolean).join('\n\n')
+ for(const [date,items]of days){for(let start=0;start<items.length;start+=3){
+  const attached=items.slice(start,start+3),fullText=photoMemoryText(attached)
   records.push({id:`photos:${attached.map(p=>p.id).join(',')}`,kind:'photo',date,title:date?`${Number(date.slice(5,7))}月${Number(date.slice(8,10))}日的我们`:'某一天，也想好好记住',fullText,allPhotos:attached,missingPhotos:0})
- }
+ }}
  records.sort((a,b)=>a.date===b.date?a.id.localeCompare(b.id,undefined,{numeric:true}):!a.date?1:!b.date?-1:b.date.localeCompare(a.date))
  return records.flatMap(record=>{
   const text=splitJournalText(record.fullText,600),pages:ScrapbookPage[]=[]

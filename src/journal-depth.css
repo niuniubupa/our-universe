@@ -33,3 +33,23 @@
  .journal-drag-hint{font-size:9px}
 }
 @media(prefers-reduced-motion:reduce){.journal-live-turn{visibility:hidden;transition:none}}
+
+/* Phones read a complete spread vertically, with no clipped inner text area. */
+@media(max-width:760px){
+ .journal-book.depth-book.mobile-spread{display:flex;flex-direction:column;perspective:none;animation:mobile-memory-arrive .3s ease-out}
+ .mobile-spread .journal-leaf{height:auto;min-height:0;overflow:visible;padding:22px 20px!important}
+ .mobile-spread .journal-panel-right .journal-leaf{border-top:0;border-top-left-radius:0!important;border-top-right-radius:0!important}
+ .mobile-spread:has(.journal-panel-right) .journal-panel-left .journal-leaf{border-bottom-left-radius:0!important;border-bottom-right-radius:0!important}
+ .mobile-spread .leaf-layout-photos .journal-photo-collage{flex:none;height:clamp(280px,88vw,460px);min-height:0;max-height:none}
+ .mobile-spread .journal-handwriting{flex:none;overflow:visible;max-height:none;min-height:0}
+ .mobile-spread .journal-page-voices{max-height:none;overflow:visible}
+ .mobile-spread .journal-page-voices audio{width:100%}
+ .mobile-spread .journal-panel-left:has(.leaf-layout-photos)+.journal-panel-right .journal-leaf-meta,.mobile-spread .journal-panel-left:has(.leaf-layout-photos)+.journal-panel-right .journal-leaf-title{display:none}
+ .mobile-spread .journal-panel-left:has(.leaf-layout-photos) .journal-leaf-footer{display:none}
+ .mobile-spread .journal-panel-right .journal-leaf-footer{margin-top:20px!important}
+ .memory-journal .journal-reader-body .journal-photo-collage{grid-template-columns:minmax(0,1fr)}
+ .memory-journal .journal-reader-body .journal-photo-collage figure{height:auto;min-height:280px}
+ .journal-reader-body .journal-photo-collage img{max-height:65dvh;object-fit:contain}
+}
+@keyframes mobile-memory-arrive{from{opacity:.55;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.journal-book.mobile-spread{animation:none}}

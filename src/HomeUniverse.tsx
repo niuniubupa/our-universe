@@ -6,7 +6,7 @@ import { shuffled } from './random-photos'
 import './home-universe.css'
 import { MemoryLayouts } from './MemoryLayouts'
 import { ReferenceDisplay } from './ReferenceDisplay'
-import type {ReferenceMode} from './reference-layout'
+import {referenceCardCount,type ReferenceMode} from './reference-layout'
 import { COLLAGE_COUNT } from './memory-layout'
 import { HOME_MODES, MODE_INTERVAL, type DisplayMode } from './home-display'
 
@@ -47,7 +47,7 @@ export function HomeUniverse(p:Props){
  const [scale,setScale]=useState(1)
  const [compact,setCompact]=useState(()=>window.matchMedia('(max-width:680px)').matches)
  const referenceMode=mode==='heart'||mode==='wall'||mode==='cluster'
- const cardCount=referenceMode?(compact?60:90):mode==='collage'?COLLAGE_COUNT:compact?32:64
+ const cardCount=referenceMode?referenceCardCount(mode as ReferenceMode,compact):mode==='collage'?COLLAGE_COUNT:compact?32:64
  useEffect(()=>{const query=window.matchMedia('(max-width:680px)');const change=()=>setCompact(query.matches);query.addEventListener('change',change);return()=>query.removeEventListener('change',change)},[])
  const [wallIds,setWallIds]=useState<string[]>([])
  const photoKey=p.photos.map(photo=>photo.id).join(',')
@@ -100,7 +100,7 @@ export function HomeUniverse(p:Props){
   const observer=new ResizeObserver(resize);observer.observe(element);resize()
   return()=>observer.disconnect()
  },[compact])
- function tile(photo:Photo,index:number,style:CSSProperties){return <WallPhotoCard key={index} photo={photo} index={index} tabIndex={index<ordered.length&&style.opacity!==0?0:-1} filled={mode==='collage'||mode==='wall'} instant={mode==='wall'} featured={mode==='cluster'&&index>0} pick={shown=>{const i=p.photos.findIndex(item=>item.id===shown.id);if(i>=0)p.openPhoto(i)}} style={style}/>}
+ function tile(photo:Photo,index:number,style:CSSProperties){return <WallPhotoCard key={index} photo={photo} index={index} tabIndex={index<ordered.length&&style.opacity!==0?0:-1} filled={!compact&&(mode==='collage'||mode==='wall')} instant={mode==='wall'} featured={mode==='cluster'&&index>0} pick={shown=>{const i=p.photos.findIndex(item=>item.id===shown.id);if(i>=0)p.openPhoto(i)}} style={style}/>}
  function move(direction:number){setMode(modes[(currentMode+direction+modes.length)%modes.length].id)}
  return <section className={'home-universe mode-'+mode+(paused?' universe-paused':'')} style={{'--world-scale':scale} as CSSProperties} aria-label="我们的立体照片">
   <div className="universe-scene" ref={scene} tabIndex={0} aria-label={`${modes[currentMode].label}，方向键切换造型，空格键${paused?'继续':'暂停'}动画`} onPointerMove={event=>{
@@ -121,7 +121,7 @@ export function HomeUniverse(p:Props){
    if(event.key==='ArrowLeft'){event.preventDefault();move(-1)}
    if(event.key===' '){event.preventDefault();setPaused(value=>!value)}
   }}>
-   {ordered.length && referenceMode?<ReferenceDisplay mode={mode as ReferenceMode} compact={compact} scale={scale} paused={paused||keyboardFocus} pool={p.photos} photos={Array.from({length:cardCount},(_,i)=>ordered[i%ordered.length])} renderPhoto={tile}/>:
+   {ordered.length && referenceMode?<ReferenceDisplay mode={mode as ReferenceMode} compact={compact} scale={scale} paused={paused||keyboardFocus} pool={ordered} photos={Array.from({length:cardCount},(_,i)=>ordered[i%ordered.length])} renderPhoto={tile}/>:
     ordered.length && (mode==='collage'||mode==='journey')?<MemoryLayouts mode={mode} compact={compact} scale={scale} paused={paused||keyboardFocus} photos={Array.from({length:cardCount},(_,i)=>(mode==='collage'?p.photos.find(photo=>photo.id===wallIds[i]):undefined)||ordered[i%ordered.length])} renderPhoto={tile}/>:
     <button className="universe-empty" onClick={p.upload} disabled={p.busy}><Camera size={40}/><span>上传照片，放进我们的回忆</span></button>}
   </div>

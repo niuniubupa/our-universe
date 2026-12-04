@@ -16,3 +16,14 @@
 @keyframes reference-spark-drift{0%{transform:rotate(var(--spark-angle)) translateX(15px);opacity:0;}20%{opacity:.8;}100%{transform:rotate(var(--spark-angle)) translateX(var(--spark-distance));opacity:0;}}
 @media(max-width:680px){.reference-display{top:45%;}.reference-sparks i{width:2px;height:2px;}}
 @media(prefers-reduced-motion:reduce){.reference-display *{animation:none!important;transition:none!important;will-change:auto!important;}}
+
+/* Keep the phone compositor focused on the photographs, not blurred copies. */
+.reference-sparks{display:none}
+.reference-display[data-morphing=true] .reference-sparks{display:block}
+@media(max-width:680px){
+ .home-info-stage .reference-display .universe-photo{filter:none;box-shadow:none;contain:layout style}
+ .home-info-stage .reference-cluster .universe-photo[data-universe-index="0"]{filter:none;box-shadow:0 4px 10px #0002}
+ .reference-display .universe-tile-frame>img{animation:none}
+ .reference-display .universe-tile-frame>img.universe-tile-previous{display:none}
+ .reference-sparks i{box-shadow:none}
+}

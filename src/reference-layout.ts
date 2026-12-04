@@ -5,13 +5,14 @@ export type ReferenceTile={x:number;y:number;depth:number;width:number;height:nu
 export const REFERENCE_TRANSITION=1800
 export const WALL_CYCLE=6500
 export const wallColumns=(compact=false)=>compact?6:10
+export const referenceCardCount=(mode:ReferenceMode,compact=false)=>mode==='wall'?wallColumns(compact)*5:compact?(mode==='heart'?48:36):90
 export const wallPage=(time:number,column:number)=>Math.max(0,Math.floor((time-column*90+1000)/WALL_CYCLE))
 const fraction=(n:number)=>n-Math.floor(n)
 const seed=(i:number)=>fraction(Math.sin((i+1)*127.1)*43758.5453)
 
 export function referencePosition(mode:ReferenceMode,index:number,time=0,compact=false):ReferenceTile{
  if(mode==='heart'){
-  const count=compact?60:90
+  const count=referenceCardCount(mode,compact)
   const p=universePosition('heart',index,count,time/120000,false)
   // The source is a slanted, shallow 3D sculpture; the right side is closer.
   const depth=p.x*1.1+Math.sin(index/(count/2)*Math.PI*2+time/19000)*95
@@ -28,7 +29,7 @@ export function referencePosition(mode:ReferenceMode,index:number,time=0,compact
  // A layered, filled oval cloud surrounds one stable foreground photograph.
  const fit=compact?.76:1
  if(index===0)return {x:0,y:-8*fit,depth:800,width:132*fit,height:184*fit,turn:-3,tilt:-2,opacity:1}
- const count=compact?60:90,radial=Math.sqrt((index-.5)/(count-1))
+ const count=referenceCardCount(mode,compact),radial=Math.sqrt((index-.5)/(count-1))
  const angle=index*Math.PI*(3-Math.sqrt(5))+time/220000*Math.PI*2
  const depth=180*(1-radial)+Math.sin(angle)*60,perspective=980/(980-depth)
  const drift=Math.sin(time/6500+index)*4
@@ -36,7 +37,7 @@ export function referencePosition(mode:ReferenceMode,index:number,time=0,compact
 }
 
 const ease=(t:number)=>t<.5?4*t*t*t:1-(-2*t+2)**3/2
-const mix=(a:ReferenceTile,b:ReferenceTile,t:number):ReferenceTile=>Object.fromEntries(Object.keys(a).map(key=>[key,a[key as keyof ReferenceTile]+(b[key as keyof ReferenceTile]-a[key as keyof ReferenceTile])*t])) as ReferenceTile
+const mix=(a:ReferenceTile,b:ReferenceTile,t:number):ReferenceTile=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,depth:a.depth+(b.depth-a.depth)*t,width:a.width+(b.width-a.width)*t,height:a.height+(b.height-a.height)*t,turn:a.turn+(b.turn-a.turn)*t,tilt:a.tilt+(b.tilt-a.tilt)*t,opacity:a.opacity+(b.opacity-a.opacity)*t})
 export function morphReference(from:ReferenceTile,to:ReferenceTile,progress:number,index:number):ReferenceTile{
  if(progress<=0)return from
  if(progress>=1)return to
@@ -46,3 +47,4 @@ export function morphReference(from:ReferenceTile,to:ReferenceTile,progress:numb
 }
 
 export function referenceTransform(p:ReferenceTile){return `translate3d(${p.x}px,${p.y}px,0) rotateY(${p.turn}deg) rotateZ(${p.tilt}deg)`}
+export function referenceCardTransform(p:ReferenceTile,base:{width:number;height:number}){return `${referenceTransform(p)} scale(${p.width/base.width},${p.height/base.height})`}
