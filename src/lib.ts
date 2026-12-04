@@ -1,3 +1,4 @@
+import { LoginSessionStore } from './login-session'
 import { createClient } from '@supabase/supabase-js'
 import { photoError } from './media-errors'
 import { PhotoPreviewCache, SignedPreviewCache } from './photo-cache'
@@ -11,11 +12,15 @@ export function setPhotoCacheOwner(owner:string|null){if(owner!==signingOwner){s
 export async function clearPhotoCache(){signedPreviews.clear();await previewCache.clear()}
 
 // These are public application identifiers, never administrator credentials.
+const supabaseUrl=import.meta.env.VITE_SUPABASE_URL || 'https://clbmvqhojjuqlkezxrtv.supabase.co'
+const sessionKey=`sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`
+let loginStorage:Storage|undefined
+try{loginStorage=globalThis.localStorage}catch{}
+export const loginSessionStore=new LoginSessionStore(loginStorage,sessionKey)
 export const supabase = createClient(
-  import.meta.env.VITE_SUPABASE_URL || 'https://clbmvqhojjuqlkezxrtv.supabase.co',
+  supabaseUrl,
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_1cZJTMWbytQQqwrH9fdshg_GjE2EJV0',
-  // Keep authentication in this page only; preview bytes remain separately cached.
-  {auth:{persistSession:false}},
+  {auth:{persistSession:true,storage:loginSessionStore,storageKey:sessionKey}},
 )
 export type Member = { id: string; display_name: string; slot: number }
 export type Entry = { photo_ids?: string[]; journal_type?: 'diary'|'letter'; id: string; owner_id: string; kind: 'diary' | 'wish' | 'anniversary'; title: string; content: string; event_date: string | null; private: boolean; done: boolean; created_at: string }
