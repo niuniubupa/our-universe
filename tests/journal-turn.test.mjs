@@ -48,3 +48,10 @@ test('phone book follows the finger to the right for next spread, reverses and s
  assert.equal(mobileBookRelease(50,100,200,350,400,1),false);
  assert.equal(mobileBookRelease(50,100,25,100,400,1),false);
 });
+
+import {mobileBookShouldCommit} from '../src/journal-turn.ts';
+test('lifting the finger commits from last valid move, even when release coordinates are missing, and keeps deliberate reversals',()=>{
+ assert.equal(mobileBookShouldCommit(.4),true);assert.equal(mobileBookShouldCommit(.12),true);
+ assert.equal(mobileBookShouldCommit(.05),false);assert.equal(mobileBookShouldCommit(0),false);
+ assert.equal(mobileBookShouldCommit(.9,true),false);assert.equal(mobileBookShouldCommit(NaN),false);
+});

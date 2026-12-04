@@ -13,6 +13,11 @@ export function mobileBookTurnProgress(startX:number,currentX:number,width:numbe
 export function mobileBookRelease(startX:number,startY:number,endX:number,endY:number,width:number,direction:1|-1){
  return mobileJournalSwipe(startX,startY,endX,endY,width)===-direction
 }
+export function mobileBookShouldCommit(progress:number,cancel=false){
+ // Touchend coordinates can reset to zero on some mobile browsers. Commit
+ // from the last actual move instead, including when the finger moved back.
+ return !cancel&&Number.isFinite(progress)&&progress>=.12
+}
 export function journalTurnFaces(base:number,step:number,direction:1|-1){
  return direction===1?{front:base+step-1,back:base+step,underLeft:step===1?base+1:base,underRight:base+step+(step===2?1:0)}
   :{front:base,back:base-1,underLeft:base-step,underRight:base+1}

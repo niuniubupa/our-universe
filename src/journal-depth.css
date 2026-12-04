@@ -85,3 +85,6 @@
  .mobile-curl-sheet .journal-leaf-footer{visibility:hidden}
 }
 @media(prefers-reduced-motion:reduce){.mobile-curl-sheet{transition:none}.mobile-curl-shade{display:none}}
+
+/* Keep the original touch target alive throughout a native touch sequence. */
+@media(max-width:760px){.mobile-curl-active>.journal-panel{visibility:visible;opacity:0}.mobile-book-turn{touch-action:inherit}.journal-book.mobile-spread{touch-action:pan-y pinch-zoom}}

@@ -11,3 +11,21 @@
 .video-memory{position:relative;width:100%;height:100%;min-height:180px;display:flex;align-items:center;justify-content:center;background:#111;border-radius:8px;overflow:hidden}.viewer-stage .video-memory video,.viewer-stage .video-memory img{width:100%;height:100%;max-height:65dvh;object-fit:contain}.video-memory-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;padding:13px 18px;border-radius:28px;background:#17191bd9;color:#fff;border:1px solid #ffffff70}.video-memory>p{position:absolute;bottom:0;left:0;right:0;background:#111d;color:#fff;padding:12px;font-size:12px;margin:0}.album-video-label{display:block;margin-top:9px;color:var(--accent);font-size:12px}
 @media(max-width:700px){.viewer-stage figure:has(.video-memory){width:100%;max-height:none}.viewer-stage .video-memory{height:min(52dvh,460px)}.viewer-stage .video-memory video{max-height:52dvh}}
 .account-session-panel .account-session-email{overflow-wrap:anywhere;color:var(--ink)}.account-session-panel .button{min-height:46px}@media(max-width:700px){.account-session-panel .button{width:100%;justify-content:center}.account-session-panel{margin-bottom:24px}}
+
+/* Full-screen media must escape transformed/overflow-clipped diary containers. */
+body>.memory-viewer{position:fixed!important;inset:0!important;z-index:30000!important;width:100%;height:100dvh;max-height:100dvh;box-sizing:border-box;background:var(--stage,var(--surface-blue));color:var(--ink)}
+body[data-memory-viewer=open] .sidebar,body[data-memory-viewer=open] .romance-decor,body[data-memory-viewer=open] .romance-roaming,body[data-memory-viewer=open] .couple-theatre,body[data-memory-viewer=open] .pet-courier,body[data-memory-viewer=open] .gift-flight{visibility:hidden!important;pointer-events:none!important}
+@media(max-width:760px){
+ body>.memory-viewer{display:flex;flex-direction:column;overflow:hidden;padding:max(10px,env(safe-area-inset-top)) 12px max(10px,env(safe-area-inset-bottom));transform:none!important}
+ body>.memory-viewer .viewer-toolbar{flex:0 0 auto;min-height:44px;margin:0;padding:0 2px 8px;width:100%;box-sizing:border-box;gap:8px}
+ body>.memory-viewer .viewer-toolbar>span{font-size:8px;letter-spacing:.04em;min-width:0}.memory-viewer .viewer-toolbar>div{flex-shrink:0;gap:12px}
+ body>.memory-viewer .viewer-spread{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;justify-content:flex-start;align-items:stretch;gap:24px;width:100%;max-width:none;margin:0;padding:0 0 16px;box-sizing:border-box}
+ body>.memory-viewer .viewer-stage{position:relative;flex:0 0 auto;width:100%;height:min(57dvh,520px);min-height:220px;padding:0 22px;box-sizing:border-box;display:flex;align-items:center;justify-content:center}
+ body>.memory-viewer .viewer-stage figure{display:flex;flex-direction:column;align-items:center;width:100%;height:100%;max-width:100%;max-height:none;margin:0;padding:7px;box-sizing:border-box;transform:none;rotate:none}
+ body>.memory-viewer .viewer-stage figure>img{flex:1 1 auto;min-height:0;width:100%;height:0;max-height:none;object-fit:contain}
+ body>.memory-viewer .viewer-stage figcaption{flex:0 0 auto;padding:8px 0 2px;font-size:11px;line-height:1.4}
+ body>.memory-viewer .viewer-stage .video-memory{height:100%;min-height:0}.memory-viewer .viewer-stage video{height:100%;object-fit:contain}
+ body>.memory-viewer .viewer-prev{left:-3px}body>.memory-viewer .viewer-next{right:-3px}
+ body>.memory-viewer .viewer-paper{flex:0 0 auto;box-sizing:border-box;width:100%;max-width:none;max-height:none;margin:0;padding:24px 20px;transform:none;rotate:none}
+ body>.memory-viewer .viewer-story{max-height:none;overflow:visible}body>.memory-viewer .viewer-bottom{display:none}
+}
