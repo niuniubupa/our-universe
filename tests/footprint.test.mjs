@@ -20,3 +20,10 @@ test('bundled map covers every selectable province with finite geographic paths'
  const beijing=mapPoint([116.4,39.9]),shanghai=mapPoint([121.5,31.2]);
  assert.ok(beijing[0]<shanghai[0] && beijing[1]<shanghai[1]);
 });
+
+test('precomputed offline outlines exactly match the attributed source geometry',async()=>{
+ const source=JSON.parse(await readFile(new URL('../public/maps/china-provinces.json',import.meta.url),'utf8'));
+ const prepared=JSON.parse(await readFile(new URL('../src/map-regions.json',import.meta.url),'utf8'));
+ const expected=source.features.map(f=>({id:String(f.properties.adcode),name:f.properties.name,path:geometryPath(f.geometry),point:(f.properties.centroid||f.properties.center)?mapPoint(f.properties.centroid||f.properties.center):undefined}));
+ assert.deepEqual(prepared,JSON.parse(JSON.stringify(expected)));
+});

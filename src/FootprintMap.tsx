@@ -5,15 +5,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Camera, Heart, LoaderCircle, MapPin, X } from 'lucide-react'
 import { explain, media, supabase, type Photo } from './lib'
 import { PROVINCES, provinceName } from './provinces'
-import { geometryPath, groupProvincePhotos, mapPoint } from './footprint-data'
+import { groupProvincePhotos } from './footprint-data'
 import { MemoryViewer } from './MemoryViewer'
 import './footprint-map.css'
+import mapRegionsData from './map-regions.json'
 
-type Feature={properties:{adcode:string|number;name:string;centroid?:number[];center?:number[]};geometry:{type:string;coordinates:number[][][]|number[][][][]}}
 type Region={id:string;name:string;path:string;point?:[number,number]}
+// Bundle the public geometry with the app: no first-visit request or blank
+// waiting state, including when the installed app is opened offline.
+const mapRegions=mapRegionsData as Region[]
 type Props={ownerId:string;refreshKey:Photo[];author:(id:string)=>string;edit:(photo:Photo)=>void;openAlbum:()=>void}
 export function FootprintMap(p:Props){
- const [regions,setRegions]=useState<Region[]>([])
+ const regions=mapRegions
  const [counts,setCounts]=useState(new Map<string,number>())
  const [metadata,setMetadata]=useState<Photo[]>([])
  const [active,setActive]=useState('')
@@ -21,7 +24,6 @@ export function FootprintMap(p:Props){
  const [loading,setLoading]=useState(true)
  const [signing,setSigning]=useState(false)
  const [error,setError]=useState('')
- const [mapError,setMapError]=useState('')
  const [urls,setUrls]=useState<Record<string,string>>({})
  const [limit,setLimit]=useState(24)
  const [viewer,setViewer]=useState<number|null>(null)
@@ -30,9 +32,10 @@ export function FootprintMap(p:Props){
  const [retry,setRetry]=useState(0)
  const cache=useRef(new Map<string,{url:string;expires:number}>())
  const closeTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
+ const popupPinned=useRef(false)
  function holdPopup(){if(closeTimer.current)clearTimeout(closeTimer.current)}
- function dismissPopup(){holdPopup();setPopupOpen(false)}
- function leaveProvince(){holdPopup();closeTimer.current=setTimeout(()=>setPopupOpen(false),180)}
+ function dismissPopup(){holdPopup();popupPinned.current=false;setPopupOpen(false)}
+ function leaveProvince(){holdPopup();if(!popupPinned.current)closeTimer.current=setTimeout(()=>{if(!popupPinned.current)setPopupOpen(false)},180)}
  useEffect(()=>()=>holdPopup(),[])
  useEffect(()=>{
   const outside=(event:PointerEvent)=>{if(!(event.target instanceof Element) || !event.target.closest('.footprint-province,.footprint-popover,.footprint-region-list'))dismissPopup()}
@@ -41,11 +44,6 @@ export function FootprintMap(p:Props){
  },[])
  useEffect(()=>{const timer=setInterval(()=>setUrlEpoch(value=>value+1),150000);return()=>clearInterval(timer)},[])
  useEffect(()=>{cache.current.clear()},[p.ownerId])
- useEffect(()=>{
-  const controller=new AbortController()
-  fetch(`${import.meta.env.BASE_URL}maps/china-provinces.json`,{signal:controller.signal}).then(response=>{if(!response.ok)throw new Error('地图文件加载失败');return response.json()}).then((data:{features:Feature[]})=>setRegions(data.features.map(feature=>({id:String(feature.properties.adcode),name:feature.properties.name,path:geometryPath(feature.geometry),point:(feature.properties.centroid||feature.properties.center)?mapPoint((feature.properties.centroid||feature.properties.center)!):undefined})))).catch(reason=>{if(!controller.signal.aborted)setMapError(explain(reason))})
-  return()=>controller.abort()
- },[])
  useEffect(()=>{
   let alive=true
   setLoading(true);setError('')
@@ -99,7 +97,7 @@ export function FootprintMap(p:Props){
   const timer=setTimeout(()=>{sign().catch(reason=>{if(alive)setError(explain(reason))}).finally(()=>{if(alive)setSigning(false)})},180)
   return()=>{alive=false;clearTimeout(timer)}
  },[active,selected,limit,retry,urlEpoch,viewer])
- function choose(code:string){holdPopup();setError('');setActive(code);setPopupOpen(true)}
+ function choose(code:string,pinned=false){holdPopup();popupPinned.current=pinned;setError('');setActive(code);setPopupOpen(true)}
  const anchor=regions.find(region=>region.id===active)?.point || [450,350]
  const below=anchor[1]<220
  return <div className="footprint-page">
@@ -107,14 +105,14 @@ export function FootprintMap(p:Props){
   {error && <div className="footprint-error" role="alert">{error}<button onClick={()=>setRetry(value=>value+1)}>重试</button></div>}
   <section className="footprint-map-panel" aria-label="中国省级足迹地图" onMouseLeave={leaveProvince}>
    <div className="footprint-canvas">
-    {mapError?<p role="alert">{mapError}，请刷新页面。</p>:<svg className="footprint-svg" viewBox="0 0 900 770" aria-label="选择省份查看照片">
+    <svg className="footprint-svg" viewBox="0 0 900 770" aria-label="选择省份查看照片">
      <defs><linearGradient id="footprint-visited" x2=".8" y2="1"><stop stopColor="#d5a5b6"/><stop offset="1" stopColor="#b985a0"/></linearGradient></defs>
      {regions.map(region=>region.name?<g key={region.id} className="footprint-region">
-      <path d={region.path} className={'footprint-province '+(groups.has(region.id)?'visited ':'')+(popupOpen && active===region.id?'selected':'')} fillRule="evenodd" role="button" tabIndex={0} aria-label={`${region.name}，${groups.get(region.id) || 0} 张照片`} aria-pressed={popupOpen && active===region.id} onMouseEnter={()=>choose(region.id)} onMouseLeave={leaveProvince} onFocus={()=>choose(region.id)} onBlur={leaveProvince} onClick={()=>choose(region.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(region.id)}else if(event.key==='Escape')dismissPopup()}}/>
+      <path d={region.path} className={'footprint-province '+(groups.has(region.id)?'visited ':'')+(popupOpen && active===region.id?'selected':'')} fillRule="evenodd" role="button" tabIndex={0} aria-label={`${region.name}，${groups.get(region.id) || 0} 张照片`} aria-pressed={popupOpen && active===region.id} onPointerEnter={event=>{if(event.pointerType==='mouse')choose(region.id)}} onPointerLeave={event=>{if(event.pointerType==='mouse')leaveProvince()}} onFocus={()=>choose(region.id)} onBlur={leaveProvince} onClick={()=>choose(region.id,true)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(region.id,true)}else if(event.key==='Escape')dismissPopup()}}/>
       {region.point && <text x={region.point[0]} y={region.point[1]} className={'footprint-region-label '+(groups.has(region.id)?'lit':'')} aria-hidden="true">{region.name.replace(/维吾尔自治区|壮族自治区|回族自治区|特别行政区|自治区|省|市/g,'')}</text>}
       {region.point && groups.has(region.id) && <g className="footprint-beacon" aria-hidden="true" pointerEvents="none" style={{animationDelay:`${Number(region.id)%7 * -.6}s`}}><circle className="beacon-wave" cx={region.point[0]} cy={region.point[1]-13} r="7"/><circle className="beacon-dot" cx={region.point[0]} cy={region.point[1]-13} r="2.4"/></g>}
      </g>:<path key={region.id} d={region.path} className="footprint-boundary"/>)}
-    </svg>}
+    </svg>
     {popupOpen && <aside key={active} className={'footprint-popover '+(below?'below':'above')} role="dialog" aria-label={provinceName(active)+'的回忆'} style={{left:`clamp(136px, ${anchor[0]/9}%, calc(100% - 136px))`,top:`${anchor[1]/7.7}%`}} onMouseEnter={holdPopup} onMouseLeave={leaveProvince} onFocusCapture={holdPopup} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))leaveProvince()}} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();dismissPopup()}}}>
      <button className="footprint-popup-close" aria-label="关闭省份预览" onClick={dismissPopup}><X size={14}/></button>
      <span className="eyebrow">LITTLE MEMORIES</span><h2><MapPin size={15}/>{provinceName(active)}<small>{counts.get(active)||0} 条</small></h2>
@@ -128,7 +126,7 @@ export function FootprintMap(p:Props){
    <div className="footprint-legend"><span><i/>还在期待</span><span><i/>我们去过</span><small>按照片填写的省份自动点亮</small></div>
    <p className="footprint-credit">地图数据：<a href="https://datav.aliyun.com/portal/school/atlas/area_selector" target="_blank" rel="noreferrer">阿里云 DataV.GeoAtlas</a> · 仅记录省级位置，不获取 GPS</p>
   </section>
-  <div className="footprint-region-list" aria-label="省份列表">{PROVINCES.map(province=><button key={province.code} className={(groups.has(province.code)?'visited ':'')+(popupOpen && active===province.code?'selected':'')} aria-pressed={popupOpen && active===province.code} onClick={()=>choose(province.code)}>{province.name}{groups.has(province.code) && <span>{groups.get(province.code)}</span>}</button>)}</div>
+  <div className="footprint-region-list" aria-label="省份列表">{PROVINCES.map(province=><button key={province.code} className={(groups.has(province.code)?'visited ':'')+(popupOpen && active===province.code?'selected':'')} aria-pressed={popupOpen && active===province.code} onClick={()=>choose(province.code,true)}>{province.name}{groups.has(province.code) && <span>{groups.get(province.code)}</span>}</button>)}</div>
   {chosen && <MemoryViewer photo={chosen} index={viewer!} count={visible.length} playing={playing} mine={true} author={p.author(chosen.owner_id)} close={()=>{setViewer(null);setPlaying(false)}} move={n=>setViewer(index=>(index!+n+visible.length)%visible.length)} toggle={()=>setPlaying(value=>!value)} edit={()=>{setViewer(null);p.edit(chosen)}} download={()=>{void openSignedDownload(async()=>{const result=await media({action:'read',ids:[chosen.id],original:true});return result.urls[chosen.id]}).catch(reason=>setError(explain(reason)))}}/>}
  </div>
 }
