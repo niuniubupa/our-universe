@@ -1,3 +1,5 @@
+import {ossUploadError} from './oss-upload-error'
+import {previewContentType} from '../supabase/functions/_shared/preview-format'
 import {mediaPreview} from './media-preview'
 import {uploadType,isVideoType} from '../supabase/functions/_shared/media-files'
 import { useEffect, useRef, useState } from 'react'
@@ -54,7 +56,7 @@ export function BatchUploader({ files, ownerId, onClose, onChanged }: Props) {
       // A failed attempt keeps its photo ID and successful object uploads.
       // Retry obtains fresh short-lived policies for the SAME objects.
       task.stage = '准备上传'; refresh()
-      const spec = await media({ action: 'upload', ...(task.id ? { id: task.id } : {}), contentType: uploadType(task.file), duration:task.duration, size: task.file.size, previewSize: task.preview.size, caption: task.file.name.replace(/\.[^.]+$/, '').slice(0,200) })
+      const spec = await media({ action: 'upload', ...(task.id ? { id: task.id } : {}), contentType: uploadType(task.file), duration:task.duration, size: task.file.size, previewSize: task.preview.size, previewContentType:previewContentType(task.preview.type), caption: task.file.name.replace(/\.[^.]+$/, '').slice(0,200) })
       task.id = spec.id
       for (const [variant, blob] of [['original',task.file],['preview',task.preview]] as const) {
         if (variant === 'original' ? task.originalDone : task.previewDone) continue
@@ -69,7 +71,7 @@ export function BatchUploader({ files, ownerId, onClose, onChanged }: Props) {
         } catch {
           throw new Error(`无法连接 OSS：请在 Bucket 跨域规则中允许当前网站来源 ${window.location.origin}（POST 方法），并检查网络。Supabase 的允许来源不能代替 OSS 跨域配置。`)
         }
-        if (!response.ok) throw new Error(`OSS 上传失败（HTTP ${response.status}），请检查跨域和上传权限`)
+        if (!response.ok) throw new Error(ossUploadError(response.status,await response.text().catch(()=>'')))
         if (variant === 'original') task.originalDone = true; else task.previewDone = true
       }
       await ensureIdentity()

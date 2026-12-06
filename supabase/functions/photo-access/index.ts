@@ -1,3 +1,4 @@
+import {previewContentType} from '../_shared/preview-format.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import {validMediaUpload,isVideoType} from '../_shared/media-files.ts'
 import { objectKey, signedRead, uploadPolicy } from '../_shared/oss.mjs'
@@ -31,6 +32,7 @@ Deno.serve(async request => {
     if (!config.secret || !config.accessKey) return reply({ error: '请先在后台设置 OSS 访问密钥' }, 503)
     const body = await request.json()
     if (body.action === 'upload') {
+      const previewType=previewContentType(body.previewContentType)
       if (!validMediaUpload(body.contentType,body.size,body.previewSize,body.duration)) return reply({error:'格式或大小不符合要求：照片最多20MB；视频最多100MB、10分钟'},400)
       const id = body.id || crypto.randomUUID()
       // Validate IDs and always resolve retries through caller-scoped RLS.
@@ -44,7 +46,7 @@ Deno.serve(async request => {
         if (error) throw error
       }
       const original = await uploadPolicy(config, objectKey(user.id, id, 'original'), body.contentType, body.size, Date.now(), isVideoType(body.contentType)?900000:120000)
-      const preview = await uploadPolicy(config, objectKey(user.id, id, 'preview'), 'image/webp', body.previewSize, Date.now(), isVideoType(body.contentType)?900000:120000)
+      const preview = await uploadPolicy(config, objectKey(user.id, id, 'preview'), previewType, body.previewSize, Date.now(), isVideoType(body.contentType)?900000:120000)
       return reply({ id, original, preview })
     }
     if (body.action === 'finalize') {
@@ -68,7 +70,7 @@ Deno.serve(async request => {
         const actualSize = Number(result.headers.get('content-length'))
         const actualType = result.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
         if (actualSize !== expectedSize) return reply({ error: `${label}大小不匹配：预期 ${expectedSize} 字节，实际 ${actualSize} 字节；请核对文件是否完整` }, 409)
-        if (actualType !== expectedType) return reply({ error: `${label}格式不匹配：预期 ${expectedType}，实际 ${actualType || '未返回类型'}；请检查 OSS 文件元信息` }, 409)
+        if (variant==='preview' ? !['image/webp','image/png'].includes(actualType||'') : actualType !== expectedType) return reply({ error: `${label}格式不匹配：预期 ${expectedType}，实际 ${actualType || '未返回类型'}；请检查 OSS 文件元信息` }, 409)
       }
       const updated = await client.from('photos').update({ ready: true }).eq('id', photo.id)
       if (updated.error) return reply({ error: `文件验证成功，但相册登记失败（数据库代码 ${updated.error.code}），请检查 photos 表的 ready 更新权限` }, 500)
