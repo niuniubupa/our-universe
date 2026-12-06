@@ -12,6 +12,7 @@ export const COLOR_THEMES:readonly Palette[]=[
  {id:'obsidian',name:'曜石黑',note:'炭黑 × 石墨 × 冷银',dark:true,colors:['#202126','#2b2d34','#181a1f'],surfaces:['#23252a','#1a1c21','#303238'],ink:'#f0eeeb',accent:'#bfc8de',muted:'#c1c0c7',line:'#50525b',stage:'#111216',paper:'#24262c'},
  {id:'midnight',name:'午夜深海',note:'午夜蓝 × 深海青 × 冰蓝',dark:true,colors:['#192740','#20364b','#152b35'],surfaces:['#1c2b42','#1a3044','#28384a'],ink:'#e7f1fa',accent:'#8dcce9',muted:'#b8cddd',line:'#48617c',stage:'#101d2d',paper:'#1d3045'},
  {id:'noir-gold',name:'暗夜鎏金',note:'墨黑 × 暖金 × 烟棕',dark:true,colors:['#27231d','#332c20','#1c1c19'],surfaces:['#24221e','#30291f','#363021'],ink:'#f0e6ce',accent:'#d5b578',muted:'#c9ba9c',line:'#746246',stage:'#11120f',paper:'#2b2720'},
+ {id:'indigo-gilt',name:'靛蓝鎏金',note:'深靛蓝 × 鎏金黄 × 青瓷绿',dark:true,colors:['#243466','#504222','#294743'],surfaces:['#192344','#202d52','#323d3c'],ink:'#f4ead6',accent:'#edcc55',muted:'#d0c9bc',line:'#72674b',stage:'#101537',paper:'#1c2649'},
 ]
 export const DEFAULT_THEME='rose'
 // Saved selections from retired palettes resolve to the closest retained family.

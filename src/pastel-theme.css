@@ -334,3 +334,17 @@ progress::-moz-progress-bar{background:var(--accent);}
 :root[data-color-theme=classic] .home-memory-backdrop{background:var(--stage);}
 :root[data-color-theme=classic] .app-shell .sidebar,:root[data-color-theme=classic] .app-shell .topbar{background:var(--photo-paper);}
 :root[data-color-theme=classic] .home-brand-title{background-image:none;}
+
+/* Indigo walls, gilt details and restrained porcelain colours. */
+:root[data-color-theme=indigo-gilt]{--porcelain-jade:#b6cbbd;--porcelain-rose:#d4a7a0;}
+:root[data-color-theme=indigo-gilt] .home-memory-backdrop{background:var(--stage);}
+:root[data-color-theme=indigo-gilt] .home-memory-backdrop:before{background:#263e77;opacity:.6;}
+:root[data-color-theme=indigo-gilt] .home-memory-backdrop:after{background:#23433f;opacity:.45;}
+:root[data-color-theme=indigo-gilt] .heading-star,
+:root[data-color-theme=indigo-gilt] .promise-hero-label,
+:root[data-color-theme=indigo-gilt] .pinned-date-seal strong{color:var(--accent);}
+:root[data-color-theme=indigo-gilt] .pinned-date-seal{background:#263256;border-color:#9b884c;}
+:root[data-color-theme=indigo-gilt] .pinned-author small{color:var(--porcelain-jade);}
+:root[data-color-theme=indigo-gilt] .journal-timeline-entry.timeline-letter{background:#302b43;border-color:#75616b;}
+:root[data-color-theme=indigo-gilt] .journal-timeline-entry.timeline-letter>header>span{color:var(--porcelain-rose);}
+:root[data-color-theme=indigo-gilt] .promise-is-today .promise-hero-label{color:var(--accent);}

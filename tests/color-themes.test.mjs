@@ -5,12 +5,12 @@ import {COLOR_THEMES,DEFAULT_THEME,themeById,themeVariables,themeStorageKey,read
 const rgb=hex=>[1,3,5].map(start=>parseInt(hex.slice(start,start+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
 const luminance=hex=>rgb(hex).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
 test('light and dark themes keep text readable on every major surface and provide distinct photo stages',()=>{
- assert.equal(COLOR_THEMES.length,12);
- assert.equal(new Set(COLOR_THEMES.map(p=>p.id)).size,12);
+ assert.equal(COLOR_THEMES.length,13);
+ assert.equal(new Set(COLOR_THEMES.map(p=>p.id)).size,13);
  assert.equal(COLOR_THEMES[0].id,'classic');
  assert.deepEqual(COLOR_THEMES.slice(1,4).map(p=>p.id),['rose','candy','forest']);
- assert.deepEqual(COLOR_THEMES.filter(p=>p.dark).map(p=>p.id),['obsidian','midnight','noir-gold']);
- assert.equal(COLOR_THEMES.filter(p=>p.dark).length,3);
+ assert.deepEqual(COLOR_THEMES.filter(p=>p.dark).map(p=>p.id),['obsidian','midnight','noir-gold','indigo-gilt']);
+ assert.equal(COLOR_THEMES.filter(p=>p.dark).length,4);
  for(const p of COLOR_THEMES){
   if(p.dark)assert.ok(luminance(p.stage)<.03,p.id+' keeps a genuinely dark stage');
   for(const surface of [...p.colors,...p.surfaces,p.stage,p.paper]){
