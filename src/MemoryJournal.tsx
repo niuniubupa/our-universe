@@ -1,3 +1,4 @@
+import {JournalTimeline} from './JournalTimeline'
 import {waitForBookPaint} from './book-paint'
 import {schedulePreviewWarmup} from './preview-warmup'
 import {adjacentJournalPhotoIds} from './preview-preload'
@@ -45,12 +46,12 @@ export function MemoryJournal(props:Props){
  if(pageSet.current!==pages){const found=pages.findIndex(p=>p.id===pageAnchor.current);if(found>=0)anchoredIndex=found;pageSet.current=pages}
  const base=Math.floor(Math.min(anchoredIndex,Math.max(0,pages.length-1))/step)*step
  useLayoutEffect(()=>{pageAnchor.current=pages[base]?.id||'';if(index!==base)setIndex(base)},[base,pages])
- useEffect(()=>{if(!turn&&props.hasMore&&base+step*3>=pages.length)void props.requestMore?.()},[base,pages.length,Boolean(turn),props.hasMore])
- useEffect(()=>{if(!turn)return schedulePreviewWarmup(adjacentJournalPhotoIds(pages,base,step))},[base,pages,Boolean(turn)])
+ useEffect(()=>{if(filter!=='diary'&&filter!=='letter'&&!turn&&props.hasMore&&base+step*3>=pages.length)void props.requestMore?.()},[filter,base,pages.length,Boolean(turn),props.hasMore])
+ useEffect(()=>{if(filter!=='diary'&&filter!=='letter'&&!turn)return schedulePreviewWarmup(adjacentJournalPhotoIds(pages,base,step))},[filter,base,pages,Boolean(turn)])
  const autoEnded=base+step>=pages.length
  const autoMove=useRef(()=>{});autoMove.current=()=>move(1)
  useEffect(()=>{
-  if(!autoSeconds||autoPaused||autoEnded||turn||reading||props.busy)return
+  if(filter==='diary'||filter==='letter'||!autoSeconds||autoPaused||autoEnded||turn||reading||props.busy)return
   let timer:ReturnType<typeof setTimeout>
   const advance=()=>{
    // Keep the current page while reading a dialog, recording, playing audio,
@@ -63,7 +64,7 @@ export function MemoryJournal(props:Props){
   const restart=()=>{clearTimeout(timer);if(document.visibilityState==='visible')timer=setTimeout(advance,autoSeconds*1000)}
   restart();document.addEventListener('visibilitychange',restart)
   return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',restart)}
- },[autoSeconds,autoPaused,autoEnded,base,step,pages,turn,reading,props.busy])
+ },[filter,autoSeconds,autoPaused,autoEnded,base,step,pages,turn,reading,props.busy])
  useEffect(()=>{setIndex(0);setTurn(null);gesture.current=null;timers.current.forEach(clearTimeout);timers.current=[];handoff.current?.()},[filter,query])
  useEffect(()=>()=>{timers.current.forEach(clearTimeout);handoff.current?.()},[])
  useEffect(()=>{setTurn(null);gesture.current=null;timers.current.forEach(clearTimeout);timers.current=[];handoff.current?.()},[single])
@@ -138,7 +139,7 @@ export function MemoryJournal(props:Props){
  return <JournalVoiceProvider userId={props.userId} photos={voicePhotos} prefetchGroups={voicePrefetchGroups}><div className="memory-journal">
   <header className="memory-journal-heading"><div><span className="journal-overline">OUR DAYS, BOUND TOGETHER</span><h1>把我们，写成一本书<span>♡</span></h1><p>照片里的瞬间，信里的想念，都留在这一页。</p></div><div className="journal-write-actions"><button className="button secondary" onClick={()=>write('letter')}><Mail size={16}/>写封信</button><button className="button" onClick={()=>write('diary')}><Feather size={16}/>记下今天</button></div></header>
   <div className="journal-shelf"><div className="journal-filters" aria-label="手账内容">{[['all','整本回忆'],['photo','照片'],['diary','日记'],['letter','信件']].map(([value,label])=><button key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}</button>)}</div><label className="journal-search"><Search size={16}/><input type="search" aria-label="搜索手账" placeholder="找一个日子、一句想念" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
-  {pages.length?<>
+  {filter==='diary'||filter==='letter'?<JournalTimeline entries={entries} kind={filter} query={query} userId={props.userId} busy={props.busy} author={props.author} edit={props.edit} archive={props.archive}/>:pages.length?<>
    {single&&autoControls}
    {single&&<nav className="journal-mobile-navigation" aria-label="手机手动翻页"><button disabled={base===0||Boolean(turn)} onClick={()=>move(-1)}><ChevronLeft size={18}/>上一组</button><span aria-live="polite">{Math.floor(base/step)+1} / {Math.ceil(pages.length/step)}</span><button disabled={base+step>=pages.length||Boolean(turn)} onClick={()=>move(1)}>下一组<ChevronRight size={18}/></button></nav>}
    <section className={'journal-book-scene'+(single?' single-page':'')} aria-label="翻页回忆手账" tabIndex={0} onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==='ArrowRight'){e.preventDefault();move(1)}if(e.key==='ArrowLeft'){e.preventDefault();move(-1)}}}>

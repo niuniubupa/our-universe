@@ -38,7 +38,7 @@ export const supabase = createClient(
 )
 export type Member = { id: string; display_name: string; slot: number }
 export type Entry = { photo_ids?: string[]; journal_type?: 'diary'|'letter'; id: string; owner_id: string; kind: 'diary' | 'wish' | 'anniversary'; title: string; content: string; event_date: string | null; private: boolean; done: boolean; created_at: string }
-export type Photo = { content_type?:string; duration?:number|null; id: string; owner_id: string; caption: string; province_code?: string | null; taken_on?: string | null; story?: string; login_visible?: boolean; created_at: string; ready: boolean; previewReady?:boolean; url?: string }
+export type Photo = { pinned_at?:string|null; content_type?:string; duration?:number|null; id: string; owner_id: string; caption: string; province_code?: string | null; taken_on?: string | null; story?: string; login_visible?: boolean; created_at: string; ready: boolean; previewReady?:boolean; url?: string }
 export type Message = { id: string; owner_id: string; content: string; created_at: string }
 export const dateText = (value: string) => new Date(value).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
