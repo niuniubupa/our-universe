@@ -1,3 +1,4 @@
+import {recoverPreview} from '../_shared/recover-preview.mjs'
 import {previewContentType} from '../_shared/preview-format.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import {validMediaUpload,isVideoType} from '../_shared/media-files.ts'
@@ -49,9 +50,20 @@ Deno.serve(async request => {
       const preview = await uploadPolicy(config, objectKey(user.id, id, 'preview'), previewType, body.previewSize, Date.now(), isVideoType(body.contentType)?900000:120000)
       return reply({ id, original, preview })
     }
-    if (body.action === 'finalize') {
+    if (body.action === 'finalize'||body.action==='recover') {
       const { data: photo, error } = await client.from('photos').select('*').eq('id', body.id).eq('owner_id', user.id).is('deleted_at', null).single()
       if (error || !photo) return reply({ error: '找不到这张照片' }, 404)
+      if(body.action==='recover'&&!photo.ready){
+        try{
+          const size=await recoverPreview(config,photo)
+          if(size!==null){
+            const admin=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}})
+            const updated=await admin.from('photos').update({preview_size:size}).eq('id',photo.id).eq('owner_id',user.id).eq('ready',false).is('deleted_at',null).select('id').single()
+            if(updated.error)throw new Error('预览图已补传，但保存恢复信息失败，请重试恢复')
+            photo.preview_size=size
+          }
+        }catch(e){return reply({error:e instanceof Error?e.message:'恢复预览图失败，请稍后重试'},409)}
+      }
       for (const variant of ['original','preview']) {
         const label = variant === 'original' ? '原图' : '预览图'
         let result: Response

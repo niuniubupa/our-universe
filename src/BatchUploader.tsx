@@ -56,12 +56,14 @@ export function BatchUploader({ files, ownerId, onClose, onChanged }: Props) {
       // A failed attempt keeps its photo ID and successful object uploads.
       // Retry obtains fresh short-lived policies for the SAME objects.
       task.stage = '准备上传'; refresh()
-      const spec = await media({ action: 'upload', ...(task.id ? { id: task.id } : {}), contentType: uploadType(task.file), duration:task.duration, size: task.file.size, previewSize: task.preview.size, previewContentType:previewContentType(task.preview.type), caption: task.file.name.replace(/\.[^.]+$/, '').slice(0,200) })
+      let spec = await media({ action: 'upload', ...(task.id ? { id: task.id } : {}), contentType: uploadType(task.file), duration:task.duration, size: task.file.size, previewSize: task.preview.size, previewContentType:previewContentType(task.preview.type), caption: task.file.name.replace(/\.[^.]+$/, '').slice(0,200) })
+      let policyTime=Date.now()
       task.id = spec.id
       for (const [variant, blob] of [['original',task.file],['preview',task.preview]] as const) {
         if (variant === 'original' ? task.originalDone : task.previewDone) continue
         await ensureIdentity()
         task.stage = variant === 'original' ? '上传原文件' : '上传预览图'; refresh()
+        if(Date.now()-policyTime>45000){spec=await media({action:'upload',id:task.id,contentType:uploadType(task.file),duration:task.duration,size:task.file.size,previewSize:task.preview.size,previewContentType:previewContentType(task.preview.type)});policyTime=Date.now()}
         const form = new FormData()
         Object.entries(spec[variant].fields).forEach(([k,v]) => form.append(k,String(v)))
         form.append('file',blob)

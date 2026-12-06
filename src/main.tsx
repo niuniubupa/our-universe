@@ -252,12 +252,12 @@ function App() {
       let recovered = 0
       const failures: string[] = []
       for (const photo of data) {
-        try { await media({ action: 'finalize', id: photo.id }); recovered++ }
+        try { await media({ action: 'recover', id: photo.id }); recovered++ }
         catch (e) { failures.push(explain(e)) }
       }
       await loadPhotos();window.dispatchEvent(new Event('media-library-changed'))
       if (failures.length) throw new Error(`已恢复 ${recovered} 张，${failures.length} 张未完成。${failures[0]}`)
-      window.alert(`已恢复 ${recovered} 张照片，没有重新上传文件。`)
+      window.alert(`已恢复 ${recovered} 张照片，；缺失的照片预览图已自动补齐。`)
     })
   }
   async function saveEntry(event: React.FormEvent<HTMLFormElement>,voice?:VoiceDraft|null) {
