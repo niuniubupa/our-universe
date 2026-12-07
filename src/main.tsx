@@ -1,3 +1,5 @@
+import {useUnreadActivity,type UnreadSection} from './useUnreadActivity'
+import './unread-activity.css'
 import {startPwa} from './pwa'
 import {PwaSettings,CacheSettings,PwaNotices} from './PwaSettings'
 import {cachedFirst} from './preview-sources'
@@ -100,6 +102,8 @@ function App() {
   const library=useMediaLibrary(allowed?user?.id:undefined,tab==='photos'||tab==='diary',tab==='home'&&photos.length>0)
   const libraryScroll=useRef({photos:0,diary:0})
   useEffect(()=>{libraryScroll.current={photos:0,diary:0}},[user?.id])
+  const unread=useUnreadActivity(allowed?user?.id:undefined)
+  const unreadCount=unread.counts[tab as UnreadSection]||0
   const colorTheme=useColorTheme(user?.id)
   const me = members.find(m => m.id === user?.id)
   const partner = members.find(m => m.id !== user?.id)
@@ -330,13 +334,15 @@ function App() {
     <aside className="sidebar">
       <a href="#" className="brand" onClick={e => { e.preventDefault(); setTab('home') }}><span className="brand-symbol"><Sparkles size={23}/></span><span>{title}{brandSubtitle&&<small>{brandSubtitle}</small>}</span></a>
       <div className="space-label">属于我们的时光</div>
-      <nav>{tabs.map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? 'nav-item active' : 'nav-item'} onClick={() => setTab(id)}><Icon size={19}/><span>{label}</span>{tab === id && <span className="nav-dot"/>}</button>)}</nav>
+      <nav>{tabs.map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? 'nav-item active' : 'nav-item'} onClick={() => setTab(id)}><Icon size={19}/><span>{label}</span>{(unread.counts[id as UnreadSection]||0)>0&&<span className="unread-badge" aria-label={(unread.counts[id as UnreadSection]||0)+' 条未读'}>{Math.min(unread.counts[id as UnreadSection]||0,99)}{(unread.counts[id as UnreadSection]||0)>99?'+':''}</span>}{tab === id && <span className="nav-dot"/>}</button>)}</nav>
       <div className="sidebar-note"><Star size={19}/><p>把平凡的日子，<br/>过成值得收藏的故事。</p><span>JUST THE TWO OF US</span></div>
       <div className="profile"><CharacterAvatar member={me} className="avatar"/><div><strong>{me?.display_name || '等待加入小家'}</strong><small><LockKeyhole size={11}/> 私密双人空间</small></div><ThemeSwitcher {...colorTheme}/><button title="退出登录" aria-label="退出账号" disabled={signingOut} onClick={() => void signOut()}><LogOut size={17}/></button></div>
     </aside>
     <main>
       <header className="topbar"><span>两个人 · 一个小宇宙</span><div><span className="privacy"><LockKeyhole size={13}/> 私密空间</span><ThemeSwitcher {...colorTheme} className="theme-mobile"/><div className="avatar-pair"><CharacterAvatar member={me}/><CharacterAvatar member={partner}/></div></div></header>
       {!allowed ? <section className="content">{membership === 'loading' ? empty(<Sparkles/>, '正在打开我们的小家', '正在核对成员身份，请稍候…') : <>{empty(<LockKeyhole/>, membership === 'error' ? '暂时没能读取成员信息' : '当前账号尚未识别为成员', membership === 'error' ? '可能是网络连接中断或登录状态异常，不代表账号没有加入。可以重试或退出后重新登录。' : '请核对当前登录邮箱与后台成员记录是否对应。')}<p className="muted">当前账号：{user?.email || user?.id}</p><button className="button" onClick={() => { setError(''); setMembershipRetry(v => v + 1) }}>重新读取成员信息</button></>}</section> : <section className={'content page-'+tab} key={tab}>
+        {unreadCount>0&&<div className="unread-notice" role="status"><span>对方有 {unreadCount} 条{tab==='photos'?'照片 / 视频':tab==='diary'?'日记 / 信件':tab==='plans'?'计划约定':'消息'}更新未读</span><button disabled={unread.busy} onClick={()=>void unread.mark(tab as UnreadSection)}>{unread.busy?'正在标记…':'标为已读'}</button></div>}
+        {unread.error&&<p className="unread-status-error" role="status">{unread.error}<button onClick={()=>void unread.refresh()}>重试</button></p>}
         {tab === 'home' && <StoryHome photos={photos} openPhoto={i => { if (i >= 0) setLightbox(i) }} upload={() => fileInput.current?.click()} busy={busy} names={members.map(member => member.display_name)} startDate={startDate} line={coverLine} entries={entries} latestMessage={messages[messages.length-1]} future={future} author={author} write={() => (setEditingDiary(null),setNewJournalType('diary'),setEditor('diary'))} openPhotos={() => setTab('photos')} openDiary={() => setTab('diary')} openChat={() => setTab('chat')} openPlans={() => setTab('plans')} openPlan={entry => { setEditingPlan(entry); setEditor(entry.kind) }} addPlan={() => { setEditingPlan(null); setEditor('wish') }} settings={() => setTab('settings')}/> }
         {tab === 'map' && <FootprintMap ownerId={user!.id} refreshKey={photos} author={author} edit={photo => setPhotoEditor(photo)} openAlbum={() => setTab('photos')}/>} 
         {(tab==='photos'||tab==='diary')&&<>{tab==='photos'&&<header className="album-page-header"><div className="page-heading"><h1>我们的回忆相册</h1></div><button className="button" disabled={busy} onClick={()=>fileInput.current?.click()}><ImagePlus size={17}/>上传照片 / 视频</button><button className="button secondary" disabled={busy} onClick={()=>void recoverUploads()}>恢复未完成上传</button></header>}<LibraryBrowser members={members} mode={tab} library={library} userId={user!.id} entries={diary} busy={busy} author={author} editPhoto={setPhotoEditor} archive={async id=>{await archive('photos',id)}} write={kind=>{setEditingDiary(null);setNewJournalType(kind);setEditor('diary')}} editEntry={entry=>{setEditingDiary(entry);setEditor('diary')}} archiveEntry={entry=>void archive('entries',entry.id)} scroll={libraryScroll}/></>}
