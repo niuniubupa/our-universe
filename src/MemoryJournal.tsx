@@ -19,7 +19,7 @@ import './memory-journal.css'
 import './journal-depth.css'
 
 type BookPointer=BookTouchInput
-type Props={requestMore?:()=>Promise<void>;hasMore?:boolean;loadingMore?:boolean;entries:Entry[];photos:Photo[];userId:string;busy:boolean;author:(id:string)=>string;write:(kind:'diary'|'letter')=>void;edit:(entry:Entry)=>void;archive:(entry:Entry)=>void;openPhoto:(photo:Photo)=>void;editPhoto:(photo:Photo)=>void}
+type Props={unreadTarget?:string;requestMore?:()=>Promise<void>;hasMore?:boolean;loadingMore?:boolean;entries:Entry[];photos:Photo[];userId:string;busy:boolean;author:(id:string)=>string;write:(kind:'diary'|'letter')=>void;edit:(entry:Entry)=>void;archive:(entry:Entry)=>void;openPhoto:(photo:Photo)=>void;editPhoto:(photo:Photo)=>void}
 const labels={photo:'照片回忆',diary:'日记',letter:'写给你的信'}
 function useSinglePage(){
  const [single,setSingle]=useState(()=>matchMedia('(max-width:760px)').matches)
@@ -30,6 +30,7 @@ export function MemoryJournal(props:Props){
  const {entries,photos,write}=props
  const allPages=useMemo(()=>buildScrapbook(entries,photos),[entries,photos])
  const [filter,setFilter]=useState('all'),[query,setQuery]=useState(''),[index,setIndex]=useState(0)
+ useEffect(()=>{const entry=entries.find(e=>e.id===props.unreadTarget);if(entry){setFilter(entry.journal_type==='letter'?'letter':'diary');setQuery('')}},[props.unreadTarget,entries])
  const [turn,setTurn]=useState<{direction:1|-1;source:number;progress:number;dragging:boolean;duration:number;settling?:boolean}|null>(null),[reading,setReading]=useState<ScrapbookPage|null>(null)
  const book=useRef<HTMLDivElement>(null)
  const gesture=useRef<{x:number;y:number;width:number;pointer:number;direction?:1|-1;progress:number;active:boolean;touch:boolean}|null>(null)

@@ -35,5 +35,6 @@ export function useMediaLibrary(owner:string|undefined,active:boolean,prepare=fa
  useEffect(()=>{if(owner&&active&&(!state.current.started||!state.current.items.length&&!state.current.busy))void more()},[owner,active])
  useEffect(()=>{if(!owner||active||!prepare||state.current.started)return;const timer=setTimeout(()=>{if(canWarmPreviews(document.hidden,(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection)&&!document.querySelector('[aria-modal="true"]')&&!state.current.started)void more()},1500);return()=>clearTimeout(timer)},[owner,active,prepare])
  useEffect(()=>{const change=(event:Event)=>{if(state.current.started){const id=(event as CustomEvent<{id?:string}>).detail?.id;if(id)void updateLoaded([id]);else setChanged(true)}};window.addEventListener('media-library-changed',change);return()=>window.removeEventListener('media-library-changed',change)},[])
- return {items,loading,error,hasMore,changed,more,refresh,updateLoaded}
+ async function ensure(id:string){const s=state.current;if(s.items.some(p=>p.id===id))return;const r=await supabase.from('photos').select('*').eq('id',id).eq('ready',true).is('deleted_at',null).single();if(r.data&&state.current===s){s.items=mergeMedia(s.items,[r.data]);setItems(s.items)}}
+ return {ensure,items,loading,error,hasMore,changed,more,refresh,updateLoaded}
 }

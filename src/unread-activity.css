@@ -4,3 +4,6 @@
 .unread-notice button{flex-shrink:0;padding:8px 12px;border:1px solid var(--border);border-radius:9px;color:var(--accent);min-height:40px;}
 .unread-status-error{font-size:.8rem;color:var(--muted);margin:10px 0;}.unread-status-error button{text-decoration:underline;margin-left:12px;}
 @media(max-width:680px){.sidebar .nav-item .unread-badge{right:6%;top:0;min-width:16px;height:16px;font-size:9px;}.unread-notice{padding:12px;font-size:.75rem;gap:10px;}}
+
+[data-unread-location=true]{outline:2px solid var(--accent);outline-offset:5px;scroll-margin-top:110px;}
+[data-unread-location=true]:before{content:"从这里开始是未读更新";display:block;position:relative;z-index:2;font-size:11px;color:var(--accent);padding:5px 8px;line-height:1.5;}
