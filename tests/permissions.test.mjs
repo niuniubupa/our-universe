@@ -95,6 +95,13 @@ test('PostgreSQL enforces diary, membership, author and shared-wish permissions'
     ]){await db.exec('savepoint shared_photo_guard');await assert.rejects(db.exec(sql),reason);await db.exec('rollback to savepoint shared_photo_guard');}
     await db.exec("select public.edit_photo_information('20000000-0000-4000-8000-000000000001','Together',null,'',null,null)");
     assert.equal((await db.query("select province_code from public.photos where id='20000000-0000-4000-8000-000000000001'")).rows[0].province_code,null,'Members can explicitly leave province unset');
+    await db.exec('reset role');
+    await db.exec(await readFile(new URL('../supabase/migrations/022_shared_login_visibility.sql',import.meta.url),'utf8'));
+    await db.exec("begin;set local role authenticated;select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true)");
+    await db.exec("select public.edit_photo_information('20000000-0000-4000-8000-000000000001','Together',null,'',null,false)");
+    assert.equal((await db.query("select login_visible from public.photos where id='20000000-0000-4000-8000-000000000001'")).rows[0].login_visible,false,'Partner can disable login previews');
+    await db.exec("select public.edit_photo_information('20000000-0000-4000-8000-000000000001','Together',null,'',null,true)");
+    assert.equal((await db.query("select login_visible from public.photos where id='20000000-0000-4000-8000-000000000001'")).rows[0].login_visible,true,'Partner can enable login previews');
     await db.exec("select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000099',true); savepoint nonmember_guard;");
     await assert.rejects(db.exec("select public.edit_photo_information('20000000-0000-4000-8000-000000000001','x',null,'','320000',null)"),/Home membership required/);
     await db.exec('rollback to savepoint nonmember_guard');
