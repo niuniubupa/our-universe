@@ -17,10 +17,10 @@ export function VoicePlayer({target,onFound,knownNote}:{target:VoiceTarget;onFou
   let current=true;request.current++;setUrl('');setNote(undefined);setError('');setBusy(false)
   if(knownNote!==undefined){onFound?.(!!knownNote);return()=>{current=false}}
   const query=supabase.from('voice_notes').select('id,duration').eq('ready',true).is('deleted_at',null)
-  const result=target.photoId?query.eq('photo_id',target.photoId):query.eq('entry_id',target.entryId||'')
+  const result=target.replyId?query.eq('reply_id',target.replyId):target.photoId?query.eq('photo_id',target.photoId):query.eq('entry_id',target.entryId||'')
   void result.maybeSingle().then(({data,error})=>{if(!current)return;if(error){setError('语音暂时无法读取，请稍后重试');return}setNote(data||undefined);onFound?.(!!data)})
   return()=>{current=false}
- },[target.photoId,target.entryId,version,knownNote!==undefined,knownNote?.id,knownNote?.duration])
+ },[target.photoId,target.entryId,target.replyId,version,knownNote!==undefined,knownNote?.id,knownNote?.duration])
  async function listen(){if(!activeNote)return;const token=++request.current;setBusy(true);setError('');try{const signed=await readVoice(activeNote.id);if(alive.current && token===request.current)setUrl(signed)}catch(reason){if(alive.current)setError(explain(reason))}finally{if(alive.current)setBusy(false)}}
  if(!activeNote)return error?<small className="voice-error">{error}</small>:null
  return <div className="voice-player">{url?<audio key={url} src={url} controls autoPlay preload="none" aria-label="已保存的语音" onError={()=>{setUrl('');setError('播放链接已过期或网络异常，请重新点击收听')}}/>:<button type="button" disabled={busy} onClick={()=>void listen()}><Volume2 size={16}/>{busy?'正在打开语音…':`听听那时的声音 · ${voiceTime(activeNote.duration)}`}</button>}{error && <small className="voice-error">{error}</small>}</div>

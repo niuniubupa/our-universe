@@ -1,7 +1,7 @@
-import {useEffect,useState,useSyncExternalStore} from 'react'
+import {useEffect,useRef,useState,useSyncExternalStore} from 'react'
 import {Download,RefreshCw,ShieldCheck,Smartphone,WifiOff,X} from 'lucide-react'
 import {pwaSnapshot,subscribePwa,installPwa,checkPwaUpdate,applyPwaUpdate} from './pwa'
-import {clearPhotoCache} from './lib'
+import {clearPhotoCache,media,photoCacheVersion,previewCache,supabase} from './lib'
 export function PwaNotices(){
  const state=useSyncExternalStore(subscribePwa,pwaSnapshot),[dismissed,setDismissed]=useState(false)
  useEffect(()=>{if(state.updateAvailable)setDismissed(false)},[state.updateAvailable])
@@ -19,8 +19,41 @@ function sizeText(bytes:number|undefined){if(bytes===undefined)return '暂时无
 export function CacheSettings(){
  const [usage,setUsage]=useState<number>(),[persistent,setPersistent]=useState<boolean|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('')
  async function inspect(){try{const estimate=await navigator.storage?.estimate?.();setUsage(estimate?.usage);setPersistent(navigator.storage?.persisted?await navigator.storage.persisted():null)}catch{}}
- useEffect(()=>{void inspect()},[])
+ const preparing=useRef<AbortController|null>(null)
+ const [progress,setProgress]=useState('')
+ useEffect(()=>{void inspect();return()=>preparing.current?.abort()},[])
+ async function warm(){
+  if(busy)return
+  const task=new AbortController(),version=photoCacheVersion()
+  preparing.current=task;setBusy(true);setProgress('读取近期照片…');setMessage('')
+  const stale=()=>task.signal.aborted||photoCacheVersion()!==version
+  try{
+   const recent=await supabase.from('photos').select('id').eq('ready',true).is('deleted_at',null)
+     .order('created_at',{ascending:false}).limit(24).abortSignal(task.signal)
+   if(stale())return
+   if(recent.error)throw recent.error
+   const ids=recent.data.map(p=>p.id as string)
+   if(!ids.length){setMessage('还没有可准备的照片。');return}
+   const {urls}=await media({action:'read',ids})
+   let count=0
+   for(let i=0;i<ids.length;i++){
+    if(stale())return
+    setProgress('准备预览 '+(i+1)+' / '+ids.length)
+    const url=urls[ids[i]]
+    if(!url)continue
+    await previewCache.get(url)
+    await previewCache.flush()
+    if(stale())return
+    if(await previewCache.cachedResponse(url))count++
+   }
+   if(!stale()){
+    setMessage('本机已缓存 '+count+' / '+ids.length+' 张近期预览。'+(count<ids.length?'部分预览未写入，请检查网络和本机空间。':''))
+    await inspect()
+   }
+  }catch{if(!stale())setMessage('暂时无法准备预览，请联网后再试。')}
+  finally{preparing.current=null;setProgress('');setBusy(false)}
+ }
  async function retain(){setBusy(true);try{const granted=await navigator.storage?.persist?.();setPersistent(Boolean(granted));setMessage(granted?'已允许尽量保留本机缓存。':'浏览器暂未批准长期保留，现有缓存仍可正常使用。')}catch{setMessage('暂时无法申请保留缓存，请稍后再试。')}finally{setBusy(false)}}
  async function clear(){setBusy(true);try{await clearPhotoCache();await inspect();setMessage('照片预览和目录缓存已清理，应用页面与封面仍保留。')}catch{setMessage('暂时没能完成清理，请稍后再试。')}finally{setBusy(false)}}
- return <section className="panel settings-panel pwa-settings"><h2><ShieldCheck size={19}/>本机缓存</h2><div className="pwa-storage"><div><span>本站存储占用（估算）</span><strong>{sizeText(usage)}</strong></div><div><span>缓存保留状态</span><strong>{persistent===null?'由浏览器管理':persistent?'已允许保留':'按浏览器默认规则'}</strong></div></div><p>照片预览按需保存并限制占用，首页、相册和日记可以复用。原图下载和视频文件不会整段自动缓存。</p><div className="pwa-actions">{persistent===false&&<button className="button secondary" disabled={busy} onClick={()=>void retain()}>尽量保留缓存</button>}<button className="button secondary" disabled={busy} onClick={()=>void clear()}>{busy?'正在处理…':'清理照片缓存'}</button><button className="text-button" disabled={busy} onClick={()=>void inspect()}>刷新占用</button></div><small className="pwa-note">清理本机缓存不影响云端照片。缓存不是备份，系统或你手动清理后，会在联网时重新准备。</small>{message&&<p role="status">{message}</p>}</section>
+ return <section className="panel settings-panel pwa-settings"><h2><ShieldCheck size={19}/>本机缓存</h2><div className="pwa-storage"><div><span>本站存储占用（估算）</span><strong>{sizeText(usage)}</strong></div><div><span>缓存保留状态</span><strong>{persistent===null?'由浏览器管理':persistent?'已允许保留':'按浏览器默认规则'}</strong></div></div><p>照片预览按需保存并限制占用，首页、相册和日记可以复用。原图下载和视频文件不会整段自动缓存。</p><div className="pwa-actions">{progress?<button className="button secondary" onClick={()=>{preparing.current?.abort();setMessage('已停止，完成的预览仍然保留。')}}>{progress} · 停止</button>:<button className="button secondary" disabled={busy||!navigator.onLine} onClick={()=>void warm()}>缓存最近 24 张预览</button>}{persistent===false&&<button className="button secondary" disabled={busy} onClick={()=>void retain()}>尽量保留缓存</button>}<button className="button secondary" disabled={busy} onClick={()=>void clear()}>清理照片缓存</button><button className="text-button" disabled={busy} onClick={()=>void inspect()}>刷新占用</button></div><small className="pwa-note">只清理缓存，会保留本机上传草稿和云端照片。缓存不是备份，系统或你手动清理后，会在联网时重新准备。</small>{message&&<p role="status">{message}</p>}</section>
 }

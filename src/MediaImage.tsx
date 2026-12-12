@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {CachedImage} from './CachedImage'
 import {media,peekPreviewSource,type Photo} from './lib'
-export function MediaImage({photo,alt=photo.caption,className,eager=false}:{photo:Photo;alt?:string;className?:string;eager?:boolean}){
+export function MediaImage({photo,alt=photo.caption||'',className,eager=false}:{photo:Pick<Photo,'id'>&Partial<Pick<Photo,'caption'|'url'>>;alt?:string;className?:string;eager?:boolean}){
  const fallback=useRef(false)
  const root=useRef<HTMLSpanElement>(null),[url,setUrl]=useState(peekPreviewSource(photo.id)||photo.url||''),[error,setError]=useState(false),[retry,setRetry]=useState(0)
  useEffect(()=>{

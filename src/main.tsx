@@ -1,3 +1,6 @@
+import {HomePeople} from './PhotoReplies'
+import {GuestView} from './GuestView'
+import {invalidateLoginGallery} from './login-gallery-cache'
 import {UnreadLocator,type UnreadAnchor} from './UnreadLocator'
 import {useUnreadActivity,type UnreadSection} from './useUnreadActivity'
 import './unread-activity.css'
@@ -40,6 +43,7 @@ import { HomeBackdrop } from './HomeBackdrop'
 import { DateAlbum } from './DateAlbum'
 import { MemoryViewer } from './MemoryViewer'
 import { BatchUploader } from './BatchUploader'
+import {pendingBatches,restoreBatch,type UploadDraft} from './upload-drafts'
 import { ProvinceSelect } from './ProvinceSelect'
 import { FootprintMap } from './FootprintMap'
 import {ThemeSwitcher,useColorTheme} from './ThemeSwitcher'
@@ -50,6 +54,7 @@ import './page-layout.css'
 import './layout-polish.css'
 import './editorial-pages.css'
 import './pwa.css'
+import './shared-memories.css'
 
 type Tab = 'home' | 'photos' | 'map' | 'diary' | 'chat' | 'plans' | 'settings'
 const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
@@ -66,7 +71,20 @@ function App() {
   const [membership, setMembership] = useState<'loading' | 'member' | 'missing' | 'error'>('loading')
   const [membershipRetry, setMembershipRetry] = useState(0)
   const [tab, setTab] = useState<Tab>('home')
+  const [compact,setCompact]=useState(()=>matchMedia('(max-width:1000px)').matches)
+  useEffect(()=>{
+    const mq=matchMedia('(max-width:1000px)'),sync=()=>setCompact(mq.matches)
+    mq.addEventListener('change',sync)
+    return()=>mq.removeEventListener('change',sync)
+  },[])
   const [error, setError] = useState('')
+  const [notice,setNotice]=useState('')
+  useEffect(()=>{setNotice('')},[tab,session?.user.id])
+  useEffect(()=>{
+    if(!notice)return
+    const timer=setTimeout(()=>setNotice(''),3500)
+    return()=>clearTimeout(timer)
+  },[notice])
   const [entries, setEntries] = useState<Entry[]>([])
   const [photos, setPhotos] = useState<Photo[]>([])
   const [messages, setMessages] = useState<Message[]>([])
@@ -82,10 +100,12 @@ function App() {
   const [photoEditor, setPhotoEditor] = useState<Photo | null>(null)
   const [photoVoice,setPhotoVoice]=useState<VoiceDraft|null|undefined>()
   const [photoRecording,setPhotoRecording]=useState(false)
-  const [newJournalType,setNewJournalType]=useState<'diary'|'letter'>('diary')
+  const [newJournalType,setNewJournalType]=useState<'diary'|'letter'|'time'>('diary')
   const [editingDiary,setEditingDiary]=useState<Entry|null>(null)
   useEffect(()=>{setPhotoVoice(undefined);setPhotoRecording(false)},[photoEditor?.id])
   const [batchFiles, setBatchFiles] = useState<File[]>([])
+  const [draft,setDraft]=useState<UploadDraft>()
+  const [pending,setPending]=useState(0)
   const [busy, setBusy] = useState(false)
   const [lightbox, setLightbox] = useState<number | null>(null)
   const [playing, setPlaying] = useState(false)
@@ -100,6 +120,12 @@ function App() {
   const batchOpen = useRef(false)
   batchOpen.current = batchFiles.length > 0
   const user = session?.user
+  useEffect(()=>{
+    let alive=true
+    setPending(0)
+    if(allowed&&user&&!batchFiles.length)void pendingBatches(user.id).then(rows=>{if(alive)setPending(rows.length)}).catch(()=>{})
+    return()=>{alive=false}
+  },[allowed,user?.id,batchFiles.length])
   const library=useMediaLibrary(allowed?user?.id:undefined,tab==='photos'||tab==='diary',tab==='home'&&photos.length>0)
   const libraryScroll=useRef({photos:0,diary:0})
   useEffect(()=>{libraryScroll.current={photos:0,diary:0}},[user?.id])
@@ -107,7 +133,7 @@ function App() {
   const unreadCount=unread.counts[tab as UnreadSection]||0
   const [unreadAnchor,setUnreadAnchor]=useState<UnreadAnchor|null>(null)
   const unreadVisit=useRef('')
-  useEffect(()=>{const visit=(user?.id||'')+':'+tab;if(unreadVisit.current!==visit){unreadVisit.current=visit;setUnreadAnchor(null)}const id=unread.targets[tab as UnreadSection];if(id)setUnreadAnchor(old=>old?.section===tab?old:{id,section:tab,before:unread.before})},[tab,user?.id,unread.targets,unread.before])
+  useEffect(()=>{const visit=(user?.id||'')+':'+tab;if(unreadVisit.current!==visit){unreadVisit.current=visit;setUnreadAnchor(null)}const id=unread.targets[tab as UnreadSection];if(id)setUnreadAnchor(old=>old?.section===tab?old:{id,section:tab,before:unread.before,photoUpdates:tab==='photos'?unread.photoUpdates:undefined,journalUpdates:tab==='diary'?unread.journalUpdates:undefined,mailTarget:unread.mailTarget})},[tab,user?.id,unread.targets,unread.before])
   const colorTheme=useColorTheme(user?.id)
   const me = members.find(m => m.id === user?.id)
   const partner = members.find(m => m.id !== user?.id)
@@ -115,7 +141,7 @@ function App() {
   useEffect(() => {
     // INITIAL_SESSION is emitted by this subscription. A second asynchronous
     // getSession() can race with account switching and restore the prior user.
-    const { data } = supabase.auth.onAuthStateChange((_event, current) => { reads.current.setOwner(current?.user.id); if(current?.user.id || currentUserId.current)setPhotoCacheOwner(current?.user.id || null); currentUserId.current = current?.user.id; setSession(current); setInitializing(false) })
+    const { data } = supabase.auth.onAuthStateChange((_event, current) => { reads.current.setOwner(current?.user.id); if(!current&&currentUserId.current)invalidateLoginGallery();if(current?.user.id || currentUserId.current)setPhotoCacheOwner(current?.user.id || null); currentUserId.current = current?.user.id; setSession(current); setInitializing(false) })
     return () => data.subscription.unsubscribe()
   }, [])
 
@@ -173,7 +199,7 @@ function App() {
     const timeout = window.setTimeout(() => controller.abort(), 15000)
     setCoverLine('')
     setMembership('loading')
-    setBatchFiles([]);setEditingDiary(null)
+    setBatchFiles([]);setDraft(undefined);setEditingDiary(null)
     setAllowed(false); setMembers([]); setEntries([]); setPhotos([]); setMessages([]); setStartDate(''); setTitle('我们的小宇宙'); setBrandSubtitle('OUR LITTLE UNIVERSE'); setBrandSubtitleReady(false); setTab('home'); setLightbox(null); setEditor(null); setPhotoEditor(null); setEditingPlan(null)
     if (!user) { clearTimeout(timeout); return }
     async function boot() {
@@ -199,18 +225,35 @@ function App() {
   useEffect(() => {
     if (!allowed || !user) return
     const onError = (e: unknown) => setError(explain(e))
+    // Batch visibility edits produce one database event per photo. Invalidate
+    // the public list immediately, then refresh the private views once.
+    const changedPhotos=new Set<string>()
+    let photoTimer:ReturnType<typeof setTimeout>|undefined
+    const refreshPhotos=()=>{
+      const ids=[...changedPhotos]
+      changedPhotos.clear()
+      if(!batchOpen.current)loadPhotos().catch(onError)
+      window.dispatchEvent(new CustomEvent('media-library-changed',{detail:ids.length?{ids}:undefined}))
+    }
     const channel = supabase.channel(`our-home-${user.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'voice_notes' }, () => window.dispatchEvent(new Event('voice-notes-changed')))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => { loadMessages().catch(onError) })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'entries' }, () => { loadEntries().catch(onError) })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'photos' }, payload => { if (!batchOpen.current) loadPhotos().catch(onError);window.dispatchEvent(new CustomEvent('media-library-changed',{detail:{id:(payload.new as {id?:string})?.id||(payload.old as {id?:string})?.id}})) })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'photos' }, payload => {
+        const row=payload.new as Partial<Photo>&{deleted_at?:string}
+        if(payload.eventType==='DELETE'||row?.login_visible===false||row?.deleted_at)invalidateLoginGallery()
+        const id=row?.id||(payload.old as {id?:string})?.id
+        if(id)changedPhotos.add(id)
+        clearTimeout(photoTimer)
+        photoTimer=setTimeout(refreshPhotos,220)
+      })
       .subscribe()
     // Polling/focus recovery supplements realtime after sleep or network loss.
     const refresh = () => { if (document.visibilityState === 'visible') { loadMessages().catch(onError); loadEntries().catch(onError) } }
     const interval = window.setInterval(refresh, 30000)
     const renew = window.setInterval(() => { if (!batchOpen.current) loadPhotos().catch(onError) }, 240000)
     window.addEventListener('focus', refresh)
-    return () => { void supabase.removeChannel(channel); clearInterval(interval); clearInterval(renew); window.removeEventListener('focus', refresh) }
+    return () => { clearTimeout(photoTimer);void supabase.removeChannel(channel); clearInterval(interval); clearInterval(renew); window.removeEventListener('focus', refresh) }
   }, [allowed, user?.id])
   useEffect(() => { !unread.targets.chat&&!unreadAnchor&&chatEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [messages.length, tab])
   useEffect(() => {
@@ -219,7 +262,7 @@ function App() {
     return () => clearInterval(timer)
   }, [playing, lightbox, photos.length])
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setLightbox(null); setPlaying(false) } }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape'&&!document.querySelector('.memory-viewer')) { setLightbox(null); setPlaying(false) } }
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key)
   }, [])
 
@@ -245,9 +288,11 @@ function App() {
     if (!photoEditor || !user || photoRecording || busy) return
     const form = new FormData(event.currentTarget)
     await perform(async () => {
-      const { data, error } = await supabase.rpc('edit_photo_information', { photo_id: photoEditor.id, photo_province: form.get('province_code') || null, photo_caption: String(form.get('caption') || '').trim(), photo_date: form.get('taken_on') || null, photo_story: String(form.get('story') || '').trim(), photo_login_visible: form.get('login_visible') === 'on' })
+      const visible=form.get('login_visible')==='on'
+      const { data, error } = await supabase.rpc('edit_photo_information', { photo_id: photoEditor.id, photo_province: form.get('province_code') || null, photo_caption: String(form.get('caption') || '').trim(), photo_date: form.get('taken_on') || null, photo_story: String(form.get('story') || '').trim(), photo_login_visible: visible===(photoEditor.login_visible!==false)?null:visible })
       if (error) throw error
       if (!data) throw new Error('未能保存照片信息，请检查账号权限')
+      invalidateLoginGallery()
       await saveVoice({photoId:photoEditor.id},photoVoice)
       setPhotoEditor(null); setLightbox(null); setPlaying(false)
       await loadPhotos();window.dispatchEvent(new CustomEvent('media-library-changed',{detail:{id:photoEditor.id}}))
@@ -255,6 +300,9 @@ function App() {
   }
   async function recoverUploads() {
     await perform(async () => {
+      const saved=await restoreBatch(user!.id).catch(()=>{if(pending)throw new Error('本机草稿暂时无法读取，请稍后重试。')})
+      if(currentUserId.current!==user!.id)return
+      if(saved){setDraft(saved);setBatchFiles(saved.tasks.map(t=>t.file));return}
       const { data, error } = await supabase.from('photos').select('id').eq('owner_id', user!.id).eq('ready', false).is('deleted_at', null).order('created_at', { ascending: false }).limit(20)
       if (error) throw error
       if (!data?.length) { await loadPhotos(); window.alert('没有待确认的照片，已刷新相册。'); return }
@@ -266,7 +314,7 @@ function App() {
       }
       await loadPhotos();window.dispatchEvent(new Event('media-library-changed'))
       if (failures.length) throw new Error(`已恢复 ${recovered} 张，${failures.length} 张未完成。${failures[0]}`)
-      window.alert(`已恢复 ${recovered} 张照片，；缺失的照片预览图已自动补齐。`)
+      window.alert(`已恢复 ${recovered} 张照片，缺失的照片预览图已自动补齐。`)
     })
   }
   async function saveEntry(event: React.FormEvent<HTMLFormElement>,voice?:VoiceDraft|null) {
@@ -276,6 +324,15 @@ function App() {
       let result
       if(editor==='diary'){
         const id=String(form.get('id')||crypto.randomUUID())
+        if(form.get('journal_type')==='time'){
+          if(!values.title||!values.content||!values.event_date)throw new Error('请写好标题、正文和拆信日期。')
+          const sealed=await supabase.rpc('seal_time_letter',{p_id:id,p_open_on:values.event_date,p_title:values.title,p_body:values.content})
+          if(sealed.error)throw sealed.error
+          setEditor(null);setEditingDiary(null)
+          window.dispatchEvent(new Event('time-letter-sealed'))
+          setNotice('信已封好，到了约定的日子就能拆开。')
+          return
+        }
         if(!values.title)values.title='一段语音日记'
         const existing=await supabase.from('entries').select('id').eq('id',id).maybeSingle()
         if(existing.error)throw existing.error
@@ -305,15 +362,16 @@ function App() {
   }
   async function archive(table: 'entries' | 'photos', id: string) {
     if (!window.confirm('移入回收站？可在小家设置中恢复。照片原文件不会被删除。')) return
-    await perform(async () => { const { error } = table==='photos' ? await supabase.rpc('set_photo_archived',{photo_id:id,archived:true}) : await supabase.from(table).update({ deleted_at: new Date().toISOString() }).eq('id', id).select('id').single(); if (error) throw error; if (table === 'photos') await loadPhotos(); else await loadEntries() })
+    await perform(async () => { const { error } = table==='photos' ? await supabase.rpc('set_photo_archived',{photo_id:id,archived:true}) : await supabase.from(table).update({ deleted_at: new Date().toISOString() }).eq('id', id).select('id').single(); if (error) throw error; if (table === 'photos') {invalidateLoginGallery();await loadPhotos()} else await loadEntries() })
   }
   async function exportData() {
     setExporting(true)
     await perform(async () => {
-      const results = await Promise.all(['entries', 'messages', 'photos', 'members', 'home_settings'].map(async table => {
+      const results = await Promise.all(['entries', 'messages', 'photos', 'members', 'home_settings', 'photo_replies', 'time_letters'].map(async table => {
         const rows: unknown[] = []
         for (let offset = 0; ; offset += 500) {
-          const { data, error } = await supabase.from(table).select('*').order('id').range(offset, offset + 499)
+          const query=supabase.from(table).select('*').order('id').range(offset,offset+499)
+          const {data,error}=await (table==='photo_replies'?query.eq('published',true):query)
           if (error) throw error
           rows.push(...(table==='entries'?data.map(row=>decodeJournalEntry(row as Entry)):data)); if (data.length < 500) break
         }
@@ -333,9 +391,10 @@ function App() {
 
   if (initializing) return <div className="loading"><Sparkles/><p>正在打开我们的小宇宙…</p></div>
   if (!session) return <><LoginPage onError={setError}/>{error && <div role="alert" className="toast">{error}<button aria-label="关闭提示" onClick={() => setError('')}><X size={16}/></button></div>}</>
-  return <div className={'app-shell'+(allowed?' has-photo-backdrop':'')}>
+  const decoration=allowed&&<RomanceDecor page={tab} quiet={Boolean(photoEditor||editor||batchFiles.length||lightbox!==null)}/>
+  return <HomePeople.Provider value={{members,userId:user!.id}}><div className={'app-shell'+(allowed?' has-photo-backdrop':'')}>
     {allowed && <HomeBackdrop photos={photos}/>}
-    {allowed && <RomanceDecor page={tab} quiet={Boolean(photoEditor || editor || batchFiles.length || lightbox!==null)}/>}
+    {(!compact||tab!=='home')&&decoration}
     <aside className="sidebar">
       <a href="#" className="brand" onClick={e => { e.preventDefault(); setTab('home') }}><span className="brand-symbol"><Sparkles size={23}/></span><span>{title}{brandSubtitle&&<small>{brandSubtitle}</small>}</span></a>
       <div className="space-label">属于我们的时光</div>
@@ -348,23 +407,24 @@ function App() {
       {!allowed ? <section className="content">{membership === 'loading' ? empty(<Sparkles/>, '正在打开我们的小家', '正在核对成员身份，请稍候…') : <>{empty(<LockKeyhole/>, membership === 'error' ? '暂时没能读取成员信息' : '当前账号尚未识别为成员', membership === 'error' ? '可能是网络连接中断或登录状态异常，不代表账号没有加入。可以重试或退出后重新登录。' : '请核对当前登录邮箱与后台成员记录是否对应。')}<p className="muted">当前账号：{user?.email || user?.id}</p><button className="button" onClick={() => { setError(''); setMembershipRetry(v => v + 1) }}>重新读取成员信息</button></>}</section> : <section className={'content page-'+tab} key={tab}>
         {unreadAnchor?.section===tab&&<UnreadLocator key={tab+unreadAnchor.id} anchor={unreadAnchor} read={()=>unread.mark(tab as UnreadSection,unreadAnchor.before)}/>}
         {unread.error&&<p className="unread-status-error" role="status">{unread.error}<button onClick={()=>void unread.refresh()}>重试</button></p>}
-        {tab === 'home' && <StoryHome photos={photos} openPhoto={i => { if (i >= 0) setLightbox(i) }} upload={() => fileInput.current?.click()} busy={busy} names={members.map(member => member.display_name)} startDate={startDate} line={coverLine} entries={entries} latestMessage={messages[messages.length-1]} future={future} author={author} write={() => (setEditingDiary(null),setNewJournalType('diary'),setEditor('diary'))} openPhotos={() => setTab('photos')} openDiary={() => setTab('diary')} openChat={() => setTab('chat')} openPlans={() => setTab('plans')} openPlan={entry => { setEditingPlan(entry); setEditor(entry.kind) }} addPlan={() => { setEditingPlan(null); setEditor('wish') }} settings={() => setTab('settings')}/> }
+        {tab === 'home' && <StoryHome stageDecor={compact&&decoration} editPhoto={setPhotoEditor} photos={photos} openPhoto={i => { if (i >= 0) setLightbox(i) }} upload={() => fileInput.current?.click()} busy={busy} names={members.map(member => member.display_name)} startDate={startDate} line={coverLine} entries={entries} latestMessage={messages[messages.length-1]} future={future} author={author} write={() => (setEditingDiary(null),setNewJournalType('diary'),setEditor('diary'))} openPhotos={() => setTab('photos')} openDiary={() => setTab('diary')} openChat={() => setTab('chat')} openPlans={() => setTab('plans')} openPlan={entry => { setEditingPlan(entry); setEditor(entry.kind) }} addPlan={() => { setEditingPlan(null); setEditor('wish') }} settings={() => setTab('settings')}/> }
         {tab === 'map' && <FootprintMap ownerId={user!.id} refreshKey={photos} author={author} edit={photo => setPhotoEditor(photo)} openAlbum={() => setTab('photos')}/>} 
-        {(tab==='photos'||tab==='diary')&&<>{tab==='photos'&&<header className="album-page-header"><div className="page-heading"><h1>我们的回忆相册</h1></div><button className="button" disabled={busy} onClick={()=>fileInput.current?.click()}><ImagePlus size={17}/>上传照片 / 视频</button><button className="button secondary" disabled={busy} onClick={()=>void recoverUploads()}>恢复未完成上传</button></header>}<LibraryBrowser unreadTarget={unreadAnchor?.section===tab?unreadAnchor.id:undefined} members={members} mode={tab} library={library} userId={user!.id} entries={diary} busy={busy} author={author} editPhoto={setPhotoEditor} archive={async id=>{await archive('photos',id)}} write={kind=>{setEditingDiary(null);setNewJournalType(kind);setEditor('diary')}} editEntry={entry=>{setEditingDiary(entry);setEditor('diary')}} archiveEntry={entry=>void archive('entries',entry.id)} scroll={libraryScroll}/></>}
+        {(tab==='photos'||tab==='diary')&&<>{tab==='photos'&&<header className="album-page-header"><div className="page-heading"><h1>我们的回忆相册</h1></div><button className="button" disabled={busy} onClick={()=>fileInput.current?.click()}><ImagePlus size={17}/>上传照片 / 视频</button><button className="button secondary" disabled={busy} onClick={()=>void recoverUploads()}>恢复未完成上传{pending>0&&'（'+pending+' 批本机草稿）'}</button></header>}<LibraryBrowser unreadVisit={unreadAnchor?.section===tab?unreadAnchor:undefined} unreadTarget={unreadAnchor?.section===tab?unreadAnchor.id:undefined} members={members} mode={tab} library={library} userId={user!.id} entries={diary} busy={busy} author={author} editPhoto={setPhotoEditor} archive={async id=>{await archive('photos',id)}} write={kind=>{setEditingDiary(null);setNewJournalType(kind);setEditor('diary')}} editEntry={entry=>{setEditingDiary(entry);setEditor('diary')}} archiveEntry={entry=>void archive('entries',entry.id)} scroll={libraryScroll}/></>}
         {tab === 'chat' && <><PageTitle eyebrow="A CONVERSATION, JUST FOR TWO" title="只说给你听" description={`给${partner?.display_name || '另一半'}的悄悄话。最近 200 条消息在这里，完整记录可导出。`}/><div className="chat-panel"><header className="chat-conversation-heading"><CharacterAvatar member={partner} className="chat-partner-avatar"/><div><strong>{partner?.display_name || '另一半'}</strong><span>我们之间的小小对话</span></div><LockKeyhole size={16}/></header><div className="chat-messages" aria-live="polite">{!messages.length && empty(<MessageCircle/>, '从一句「想你了」开始', '网页打开时实时接收；重新连接后会补载最近消息。')}{messages.map(m => <div data-unread-id={m.id} className={'chat-row ' + (m.owner_id === user?.id ? 'own' : '')} key={m.id}><CharacterAvatar member={members.find(member=>member.id===m.owner_id)} className="avatar"/><div><small>{author(m.owner_id)} · {new Date(m.created_at).toLocaleString('zh-CN')}</small><p>{m.content}</p></div></div>)}<div ref={chatEnd}/></div><form className="chat-compose" onSubmit={sendMessage}><input aria-label="消息" name="message" placeholder="今天也很想你…" maxLength={2000} required autoComplete="off"/><button className="button" disabled={busy}><Send size={17}/><span>发送</span></button></form><small className="chat-note">邮箱提醒可在小家设置开启；需先配置发信邮箱。网页关闭后暂不提供系统推送。</small></div></>}
         {tab === 'plans' && <><PlanList entries={entries.filter(e => e.kind !== 'diary')} busy={busy} open={entry => { setEditingPlan(entry); setEditor(entry.kind) }} add={() => { setEditingPlan(null); setEditor('wish') }} toggle={entry => void toggleWish(entry)} archive={entry => void archive('entries',entry.id)}/></>}
-        {tab === 'settings' && <><PageTitle eyebrow="TAKE GOOD CARE OF OUR LITTLE HOME" title="小家设置" description="故事的起点、数据的保存，都由我们自己决定。"/><PwaSettings/><LoginSessionSettings/><EmailSettings userId={user!.id} email={user!.email || '当前登录邮箱'}/><SettingsPanel userId={user!.id} title={title} brandSubtitle={brandSubtitle} brandSubtitleReady={brandSubtitleReady} startDate={startDate} coverLine={coverLine} me={me!} onSave={(t, d, n, line, subtitle) => { setBrandSubtitle(subtitle); setCoverLine(line); setTitle(t); setStartDate(d); setMembers(ms => ms.map(m => m.id === user?.id ? { ...m, display_name: n } : m)) }} onError={setError} onRestore={() => { void loadEntries(); void loadPhotos() }}/><section className="panel settings-panel"><h2>把回忆留一份在自己手里</h2><p>导出当前账号有权限查看的文字和照片清单，包含回收站；不包含对方的私人日记和照片原文件。原图可点开照片后，点击“下载原图”保存。</p><button className="button secondary" disabled={exporting} onClick={() => void exportData()}><Download size={17}/>{exporting ? '正在导出…' : '导出我的可见数据'}</button><p className="muted">照片不会因移入回收站自动从 OSS 删除；本网站没有自动备份，也没有端到端加密。</p></section><section className="panel settings-panel account-session-panel"><h2>当前账号</h2><p className="account-session-email">{user!.email}</p><p>退出这台设备后，可重新登录或切换账号。小家里的内容会继续保留。</p><button className="button secondary" disabled={signingOut} onClick={() => void signOut()}><LogOut size={18}/>{signingOut?'正在退出…':'退出账号'}</button></section></>}
+        {tab === 'settings' && <><PageTitle eyebrow="TAKE GOOD CARE OF OUR LITTLE HOME" title="小家设置" description="故事的起点、数据的保存，都由我们自己决定。"/><PwaSettings/><GuestView/><LoginSessionSettings/><EmailSettings userId={user!.id} email={user!.email || '当前登录邮箱'}/><SettingsPanel userId={user!.id} title={title} brandSubtitle={brandSubtitle} brandSubtitleReady={brandSubtitleReady} startDate={startDate} coverLine={coverLine} me={me!} onSave={(t, d, n, line, subtitle) => { setBrandSubtitle(subtitle); setCoverLine(line); setTitle(t); setStartDate(d); setMembers(ms => ms.map(m => m.id === user?.id ? { ...m, display_name: n } : m)) }} onError={setError} onRestore={() => { void loadEntries(); void loadPhotos() }}/><section className="panel settings-panel"><h2>把回忆留一份在自己手里</h2><p>导出当前账号有权限查看的文字和照片清单，包括照片留言、到期的时光信和回收站。未到期的信、对方的私人日记和照片原文件不在其中。原图可点开照片后，点击“下载原图”保存。</p><button className="button secondary" disabled={exporting} onClick={() => void exportData()}><Download size={17}/>{exporting ? '正在导出…' : '导出我的可见数据'}</button><p className="muted">照片不会因移入回收站自动从 OSS 删除；本网站没有自动备份，也没有端到端加密。</p></section><section className="panel settings-panel account-session-panel"><h2>当前账号</h2><p className="account-session-email">{user!.email}</p><p>退出这台设备后，可重新登录或切换账号。小家里的内容会继续保留。</p><button className="button secondary" disabled={signingOut} onClick={() => void signOut()}><LogOut size={18}/>{signingOut?'正在退出…':'退出账号'}</button></section></>}
         <footer><Heart size={12}/> 两个人的小宇宙，慢慢收藏每一天。<span>MADE FOR US</span></footer>
       </section>}
     </main>
     {photoEditor && <div className="modal-backdrop" onClick={dismissPhotoEditor}><section className="modal" role="dialog" aria-modal="true" aria-label="编辑照片信息" onClick={e => e.stopPropagation()} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();dismissPhotoEditor()}}}><button className="modal-close" aria-label="关闭" disabled={busy} onClick={dismissPhotoEditor}><X/></button><span className="eyebrow">THE STORY BEHIND THIS MOMENT</span><h2>这张照片，发生在那一天</h2><p className="muted">拍摄日期由你填写，不会使用上传时间代替；不确定时可以留空。</p><form ref={photoForm} key={photoEditor.id} onSubmit={savePhoto}><label>照片标题<input name="caption" disabled={busy} defaultValue={photoEditor.caption} maxLength={200} placeholder="给这段回忆起个名字" autoFocus/></label><label>拍摄日期<input type="date" name="taken_on" disabled={busy} defaultValue={photoEditor.taken_on || ''} max={today()}/></label><ProvinceSelect disabled={busy} defaultValue={photoEditor.province_code ?? '320000'}/><label>当时的感想<textarea name="story" disabled={busy} rows={5} maxLength={5000} defaultValue={photoEditor.story || ''} placeholder="那天去了哪里，为什么喜欢这张照片，还有想对 TA 说的话…"/></label><label className="check-label"><input type="checkbox" name="login_visible" disabled={busy} defaultChecked={photoEditor.login_visible !== false}/> 允许在登录页轮换展示（未登录访客可看预览图）</label><VoiceEditor value={photoVoice} onChange={setPhotoVoice} target={{photoId:photoEditor.id}} disabled={busy} onRecording={setPhotoRecording}/><p className="muted">照片信息和登录页展示设置，双方都可修改。上传时间仍单独保留。</p><button className="button" disabled={busy||photoRecording}>{busy ? '正在保存…' : '保存照片信息'}</button></form></section></div>}
-    {batchFiles.length > 0 && allowed && user && <BatchUploader key={user.id} files={batchFiles} ownerId={user.id} onClose={() => setBatchFiles([])} onChanged={async()=>{await loadPhotos();window.dispatchEvent(new Event('media-library-changed'))}}/>}
+    {batchFiles.length > 0 && allowed && user && <BatchUploader key={user.id} files={batchFiles} draft={draft} ownerId={user.id} onClose={() => {setDraft(undefined);setBatchFiles([])}} onChanged={async()=>{await loadPhotos();window.dispatchEvent(new Event('media-library-changed'))}}/>}
     <input ref={fileInput} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm" hidden onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ''; if (files.length > 100) { setError('每批最多选择 100 个照片或视频，请分批上传'); return } if (files.length) setBatchFiles(files) }}/>
     {editor === 'diary' && <DiaryComposer key={editingDiary?.id || 'new'} initial={editingDiary} initialType={newJournalType} busy={busy} close={() => setEditor(null)} save={saveEntry}/>}
     {editor && editor !== 'diary' && <PlanComposer key={editingPlan?.id || 'new-'+editor} entry={editingPlan} kind={editor} canEdit={true} busy={busy} close={() => { setEditor(null); setEditingPlan(null) }} save={saveEntry}/>}
     {lightbox !== null && photos[lightbox] && <MemoryViewer photo={photos[lightbox]} index={lightbox} count={photos.length} playing={playing} mine={true} author={author(photos[lightbox].owner_id)} close={() => { setLightbox(null); setPlaying(false) }} move={n => setLightbox((lightbox+n+photos.length)%photos.length)} toggle={() => setPlaying(v => !v)} edit={() => { setPhotoEditor(photos[lightbox]); setLightbox(null); setPlaying(false) }} download={() => void perform(async () => { await openSignedDownload(async()=>{const result=await media({action:'read',ids:[photos[lightbox].id],original:true});return result.urls[photos[lightbox].id]}) })}/>}
+    {notice&&!error&&<div className="toast" role="status">{notice}<button aria-label="关闭提示" onClick={()=>setNotice('')}><X size={16}/></button></div>}
     {error && <div className="toast" role="alert">{error}<button aria-label="关闭提示" onClick={() => setError('')}><X size={16}/></button></div>}
-  </div>
+  </div></HomePeople.Provider>
 }
 
 function PageTitle({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) { return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}<span className="heading-star">✧</span></h1><p>{description}</p></div></div> }

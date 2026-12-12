@@ -27,15 +27,15 @@ Deno.serve(async request=>{
   if(!config.secret || !config.accessKey)return reply({error:'语音存储尚未配置'},503)
   const body=await request.json()
   if(body.action==='upload'){
-   if(!validVoice(body.contentType,body.size,body.duration) || Number(!!body.photoId)+Number(!!body.entryId)!==1)return reply({error:'每段语音最多 3 分钟、8MB'},400)
+   if(!validVoice(body.contentType,body.size,body.duration) || [body.photoId,body.entryId,body.replyId].filter(Boolean).length!==1)return reply({error:'请选择一份记录，每段语音最多 3 分钟、8MB'},400)
    voiceObjectKey(user.id,body.id)
-   const allowed=await client.rpc('can_edit_voice_target',{photo:body.photoId||null,entry:body.entryId||null})
-   if(allowed.error || !allowed.data)return reply({error:'无权为这份记录添加语音'},403)
    const existing=await client.from('voice_notes').select('*').eq('id',body.id).maybeSingle()
    if(existing.error)throw existing.error
-   const row={id:body.id,owner_id:user.id,photo_id:body.photoId||null,entry_id:body.entryId||null,content_type:voiceType(body.contentType),size:body.size,duration:body.duration}
+   const row={id:body.id,owner_id:user.id,photo_id:body.photoId||null,entry_id:body.entryId||null,...(body.replyId?{reply_id:body.replyId}:{}),content_type:voiceType(body.contentType),size:body.size,duration:body.duration}
    if(existing.data){for(const key of Object.keys(row))if(existing.data[key]!==row[key as keyof typeof row])return reply({error:'重试录音与原记录不一致'},409);if(existing.data.ready)return reply({id:body.id,ready:true})}
-   else{const inserted=await client.from('voice_notes').insert(row);if(inserted.error)throw inserted.error}
+   const allowed=body.replyId?await client.rpc('can_record_photo_reply',{p_reply:body.replyId}):await client.rpc('can_edit_voice_target',{photo:body.photoId||null,entry:body.entryId||null})
+   if(allowed.error || !allowed.data)return reply({error:'无权为这份记录添加语音'},403)
+   if(!existing.data){const inserted=await client.from('voice_notes').insert(row);if(inserted.error)throw inserted.error}
    return reply({id:body.id,upload:await uploadPolicy(config,voiceObjectKey(user.id,body.id),row.content_type,row.size)})
   }
   if(body.action==='finalize'){

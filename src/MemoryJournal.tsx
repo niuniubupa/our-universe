@@ -1,3 +1,6 @@
+import {TimeMailbox} from './TimeMailbox'
+import {JournalUpdates} from './JournalUpdates'
+import type {JournalUpdate} from './useUnreadActivity'
 import {JournalTimeline} from './JournalTimeline'
 import {waitForBookPaint} from './book-paint'
 import {schedulePreviewWarmup} from './preview-warmup'
@@ -19,7 +22,7 @@ import './memory-journal.css'
 import './journal-depth.css'
 
 type BookPointer=BookTouchInput
-type Props={unreadTarget?:string;requestMore?:()=>Promise<void>;hasMore?:boolean;loadingMore?:boolean;entries:Entry[];photos:Photo[];userId:string;busy:boolean;author:(id:string)=>string;write:(kind:'diary'|'letter')=>void;edit:(entry:Entry)=>void;archive:(entry:Entry)=>void;openPhoto:(photo:Photo)=>void;editPhoto:(photo:Photo)=>void}
+type Props={updates?:JournalUpdate[];loadError?:string;mailTarget?:string|null;unreadTarget?:string;requestMore?:()=>Promise<void>;hasMore?:boolean;loadingMore?:boolean;entries:Entry[];photos:Photo[];userId:string;busy:boolean;author:(id:string)=>string;write:(kind:'diary'|'letter'|'time')=>void;edit:(entry:Entry)=>void;archive:(entry:Entry)=>void;openPhoto:(photo:Photo)=>void;editPhoto:(photo:Photo)=>void}
 const labels={photo:'照片回忆',diary:'日记',letter:'写给你的信'}
 function useSinglePage(){
  const [single,setSingle]=useState(()=>matchMedia('(max-width:760px)').matches)
@@ -30,7 +33,15 @@ export function MemoryJournal(props:Props){
  const {entries,photos,write}=props
  const allPages=useMemo(()=>buildScrapbook(entries,photos),[entries,photos])
  const [filter,setFilter]=useState('all'),[query,setQuery]=useState(''),[index,setIndex]=useState(0)
- useEffect(()=>{const entry=entries.find(e=>e.id===props.unreadTarget);if(entry){setFilter(entry.journal_type==='letter'?'letter':'diary');setQuery('')}},[props.unreadTarget,entries])
+ const located=useRef('')
+ useEffect(()=>{
+  if(!props.unreadTarget||located.current===props.unreadTarget)return
+  if(props.updates&&props.updates.length>1){located.current=props.unreadTarget;setFilter('updates');setQuery('');return}
+  const entry=entries.find(e=>e.id===props.unreadTarget)
+  if(entry||props.mailTarget){located.current=props.unreadTarget;setFilter(props.mailTarget?'mail':entry?.journal_type==='letter'?'letter':'diary');setQuery('')}
+ },[props.unreadTarget,props.mailTarget,props.updates,entries])
+ useEffect(()=>{const show=()=>setFilter('mail');window.addEventListener('time-letter-sealed',show);return()=>window.removeEventListener('time-letter-sealed',show)},[])
+ const browsingBook=filter==='all'||filter==='photo'
  const [turn,setTurn]=useState<{direction:1|-1;source:number;progress:number;dragging:boolean;duration:number;settling?:boolean}|null>(null),[reading,setReading]=useState<ScrapbookPage|null>(null)
  const book=useRef<HTMLDivElement>(null)
  const gesture=useRef<{x:number;y:number;width:number;pointer:number;direction?:1|-1;progress:number;active:boolean;touch:boolean}|null>(null)
@@ -47,12 +58,12 @@ export function MemoryJournal(props:Props){
  if(pageSet.current!==pages){const found=pages.findIndex(p=>p.id===pageAnchor.current);if(found>=0)anchoredIndex=found;pageSet.current=pages}
  const base=Math.floor(Math.min(anchoredIndex,Math.max(0,pages.length-1))/step)*step
  useLayoutEffect(()=>{pageAnchor.current=pages[base]?.id||'';if(index!==base)setIndex(base)},[base,pages])
- useEffect(()=>{if(filter!=='diary'&&filter!=='letter'&&!turn&&props.hasMore&&base+step*3>=pages.length)void props.requestMore?.()},[filter,base,pages.length,Boolean(turn),props.hasMore])
- useEffect(()=>{if(filter!=='diary'&&filter!=='letter'&&!turn)return schedulePreviewWarmup(adjacentJournalPhotoIds(pages,base,step))},[filter,base,pages,Boolean(turn)])
+ useEffect(()=>{if(browsingBook&&!turn&&props.hasMore&&base+step*3>=pages.length)void props.requestMore?.()},[filter,base,pages.length,Boolean(turn),props.hasMore])
+ useEffect(()=>{if(browsingBook&&!turn)return schedulePreviewWarmup(adjacentJournalPhotoIds(pages,base,step))},[filter,base,pages,Boolean(turn)])
  const autoEnded=base+step>=pages.length
  const autoMove=useRef(()=>{});autoMove.current=()=>move(1)
  useEffect(()=>{
-  if(filter==='diary'||filter==='letter'||!autoSeconds||autoPaused||autoEnded||turn||reading||props.busy)return
+  if(!browsingBook||!autoSeconds||autoPaused||autoEnded||turn||reading||props.busy)return
   let timer:ReturnType<typeof setTimeout>
   const advance=()=>{
    // Keep the current page while reading a dialog, recording, playing audio,
@@ -127,7 +138,7 @@ export function MemoryJournal(props:Props){
  useEffect(()=>{
   const element=book.current;if(!single||!element)return
   return bindBookTouch(element,{start:e=>touchHandlers.current.startDrag(e),move:e=>touchHandlers.current.drag(e),end:(e,cancel)=>touchHandlers.current.endDrag(e,cancel)})
- },[single,base])
+ },[single,base,browsingBook])
  const faces=turn&&!single?journalTurnFaces(turn.source,step,turn.direction):null
  const first=pages[faces?.underLeft??base],second=pages[faces?.underRight??base+1]
  const front=faces?pages[faces.front]:undefined,back=faces?pages[faces.back]:undefined
@@ -135,12 +146,13 @@ export function MemoryJournal(props:Props){
   return page?<JournalLeaf key={page.id} page={page} number={number} {...props} passive={passive} read={()=>setReading(page)}/>:<div className="journal-leaf journal-endpaper"><Heart size={32}/><h2>下一页，等我们一起写。</h2><p>故事还长，慢慢收藏。</p>{!passive&&<button onClick={()=>write('diary')}><Feather size={16}/>留下今天的回忆</button>}</div>
  }
  const autoControls=<div className="journal-auto-controls" aria-label="自动翻页设置"><label>自动翻页<select aria-label="自动翻页间隔" value={autoSeconds} onChange={e=>{setAutoSeconds(Number(e.target.value));setAutoPaused(false)}}><option value={0}>不自动翻页</option>{[5,10,15,30,60].map(seconds=><option key={seconds} value={seconds}>每 {seconds} 秒</option>)}</select></label><button disabled={!autoSeconds||pages.length<=step||Boolean(turn)} onClick={()=>{if(autoEnded){setIndex(0);setAutoPaused(false)}else setAutoPaused(value=>!value)}}>{autoPaused||autoEnded?<Play size={14}/>:<Pause size={14}/>} {autoEnded?'从头播放':autoPaused?'继续':'暂停'}</button><span>{!autoSeconds?'手动翻页':autoEnded?'已翻到最后一页':autoPaused?'已暂停':'自动翻阅中'}</span></div>
- const voicePhotos=[...new Map([...(first?.allPhotos||[]),...(second?.allPhotos||[]),...(reading?.allPhotos||[])].map(photo=>[photo.id,photo])).values()]
- const voicePrefetchGroups=[...pages.slice(base+step,base+step*2),...pages.slice(Math.max(0,base-step),base)].filter(page=>page.layout==='writing').map(page=>page.allPhotos)
+ const voicePhotos=!browsingBook?[]:[...new Map([...(first?.allPhotos||[]),...(second?.allPhotos||[]),...(reading?.allPhotos||[])].map(photo=>[photo.id,photo])).values()]
+ const voicePrefetchGroups=!browsingBook?[]:[...pages.slice(base+step,base+step*2),...pages.slice(Math.max(0,base-step),base)].filter(page=>page.layout==='writing').map(page=>page.allPhotos)
  return <JournalVoiceProvider userId={props.userId} photos={voicePhotos} prefetchGroups={voicePrefetchGroups}><div className="memory-journal">
   <header className="memory-journal-heading"><div><span className="journal-overline">OUR DAYS, BOUND TOGETHER</span><h1>把我们，写成一本书<span>♡</span></h1><p>照片里的瞬间，信里的想念，都留在这一页。</p></div><div className="journal-write-actions"><button className="button secondary" onClick={()=>write('letter')}><Mail size={16}/>写封信</button><button className="button" onClick={()=>write('diary')}><Feather size={16}/>记下今天</button></div></header>
-  <div className="journal-shelf"><div className="journal-filters" aria-label="手账内容">{[['all','整本回忆'],['photo','照片'],['diary','日记'],['letter','信件']].map(([value,label])=><button key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}</button>)}</div><label className="journal-search"><Search size={16}/><input type="search" aria-label="搜索手账" placeholder="找一个日子、一句想念" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
-  {filter==='diary'||filter==='letter'?<JournalTimeline entries={entries} kind={filter} query={query} userId={props.userId} busy={props.busy} author={props.author} edit={props.edit} archive={props.archive}/>:pages.length?<>
+  <div className="journal-shelf"><div className="journal-filters" aria-label="手账内容">{[['all','整本回忆'],['photo','照片'],['diary','日记'],['letter','信件'],['mail','时光信箱']].map(([value,label])=><button key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}</button>)}</div>{filter!=='mail'&&filter!=='updates'&&<label className="journal-search"><Search size={16}/><input type="search" aria-label="搜索手账" placeholder="找一个日子、一句想念" value={query} onChange={e=>setQuery(e.target.value)}/></label>}</div>
+  {props.updates&&props.updates.length>1&&<button className="journal-updates-button" aria-pressed={filter==='updates'} onClick={()=>setFilter('updates')}>本次新增 · {props.updates.length} 条</button>}
+  {filter==='updates'&&props.updates?<JournalUpdates updates={props.updates} entries={entries} author={props.author}/>:filter==='mail'?<TimeMailbox userId={props.userId} author={props.author} write={()=>write('time')}/>:filter==='diary'||filter==='letter'?<JournalTimeline entries={entries} kind={filter} query={query} userId={props.userId} busy={props.busy} author={props.author} edit={props.edit} archive={props.archive}/>:pages.length?<>
    {single&&autoControls}
    {single&&<nav className="journal-mobile-navigation" aria-label="手机手动翻页"><button disabled={base===0||Boolean(turn)} onClick={()=>move(-1)}><ChevronLeft size={18}/>上一组</button><span aria-live="polite">{Math.floor(base/step)+1} / {Math.ceil(pages.length/step)}</span><button disabled={base+step>=pages.length||Boolean(turn)} onClick={()=>move(1)}>下一组<ChevronRight size={18}/></button></nav>}
    <section className={'journal-book-scene'+(single?' single-page':'')} aria-label="翻页回忆手账" tabIndex={0} onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==='ArrowRight'){e.preventDefault();move(1)}if(e.key==='ArrowLeft'){e.preventDefault();move(-1)}}}>
@@ -160,6 +172,10 @@ export function MemoryJournal(props:Props){
    {!single&&autoControls}
    <p className="journal-footnote"><BookOpen size={13}/>翻一页，回到那一天<span>私人日记依然只属于你</span></p>
   </>:<div className="journal-empty"><BookOpen size={42}/><h2>{allPages.length?'这一页暂时没有找到':'我们的故事，从这里开始'}</h2><p>{allPages.length?'换个词，或看看整本回忆。':'相册里的照片会自动入册，也可以先写一封信。'}</p><button className="button" onClick={()=>allPages.length?(setQuery(''),setFilter('all')):write('diary')}>{allPages.length?'查看全部回忆':'写下第一篇'}</button></div>}
+  {browsingBook&&props.hasMore&&<div className="media-load-more">
+   {props.loadError&&<p role="alert">{props.loadError}</p>}
+   <button className="button secondary" disabled={props.loadingMore} onClick={()=>void props.requestMore?.()}>{props.loadingMore?'正在准备更多回忆…':props.loadError?'重试加载':'加载更多回忆'}</button>
+  </div>}
   {reading&&<JournalReader key={reading.id} page={reading} {...props} close={()=>setReading(null)}/>}
  </div></JournalVoiceProvider>
 }

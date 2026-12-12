@@ -1,5 +1,5 @@
 import {supabase,explain} from './lib'
-export type VoiceTarget={photoId?:string;entryId?:string}
+export type VoiceTarget={photoId?:string;entryId?:string;replyId?:string}
 export type VoiceDraft={id:string;blob:Blob;duration:number;uploaded?:boolean}
 export const voiceTime=(seconds:number)=>`${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,'0')}`
 async function access(body:Record<string,unknown>){

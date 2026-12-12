@@ -7,13 +7,14 @@ import {petStage,petRoute,nearbyOwner,petVisitDelay,createPetVisit,type PetTask,
 import './pet-interaction.css'
 import {advanceDecorMotion,type DecorMotion} from './decor-motion'
 
-type Preferences={visible:boolean;motion:boolean}
+const moments={night:'夜晚的萤火虫',rain:'雨天的小伞和细雨',birthday:'生日蛋糕',anniversary:'纪念日烟花与拥抱',camera:'30 天没上传时，小猫带来相机'}
+type Preferences={visible:boolean;motion:boolean}&Partial<Record<keyof typeof moments,boolean>>
 // Start the new decoration experience enabled, including devices with older settings.
 const key='our-universe-decoration-v2'
 function readPreferences():Preferences{
- try{const value=JSON.parse(localStorage.getItem(key)||'null');return {visible:value?.visible!==false,motion:value?.motion!==false}}catch{return {visible:true,motion:true}}
+ try{const value=JSON.parse(localStorage.getItem(key)||'null');return {visible:value?.visible!==false,motion:value?.motion!==false,night:value?.night!==false,rain:value?.rain===true,birthday:value?.birthday!==false,anniversary:value?.anniversary!==false,camera:value?.camera!==false}}catch{return {visible:true,motion:true}}
 }
-function usePreferences(){
+export function usePreferences(){
  const [preferences,setPreferences]=useState(readPreferences)
  useEffect(()=>{const sync=()=>setPreferences(readPreferences());window.addEventListener('romance-decoration-change',sync);window.addEventListener('storage',sync);return()=>{window.removeEventListener('romance-decoration-change',sync);window.removeEventListener('storage',sync)}},[])
  function update(value:Preferences){try{localStorage.setItem(key,JSON.stringify(value))}catch{}setPreferences(value);window.dispatchEvent(new Event('romance-decoration-change'))}
@@ -253,7 +254,13 @@ function GiftFlight({action,floor}:{action:DecorInteraction;floor:number}){
 
 export function DecorationSettings(){
  const [preferences,update]=usePreferences()
- return <section className="panel settings-panel decoration-settings"><h2><Sparkles size={19}/> 小家的浪漫氛围</h2><p>小人物歪头摆手，猫狗轻轻蹦跳，还有一段气鼓鼓到和好的小剧场。</p><label className="check-label"><input type="checkbox" checked={preferences.visible} onChange={event=>update({...preferences,visible:event.target.checked})}/>显示边角小贴纸</label><label className="check-label"><input type="checkbox" checked={preferences.motion} disabled={!preferences.visible} onChange={event=>update({...preferences,motion:event.target.checked})}/><Heart size={15}/>让小角色随机飘动、做小动作</label><small>只保存在这台设备；录音、写作和查看照片时，装饰会暂时隐去。</small></section>
+ return <section className="panel settings-panel decoration-settings"><h2><Sparkles size={19}/> 小家的浪漫氛围</h2><p>小人物歪头摆手，猫狗轻轻蹦跳，还有一段气鼓鼓到和好的小剧场。</p><label className="check-label"><input type="checkbox" checked={preferences.visible} onChange={event=>update({...preferences,visible:event.target.checked})}/>显示边角小贴纸</label><label className="check-label"><input type="checkbox" checked={preferences.motion} disabled={!preferences.visible} onChange={event=>update({...preferences,motion:event.target.checked})}/><Heart size={15}/>让小角色随机飘动、做小动作</label><details className="moment-options"><summary>首页小惊喜</summary>
+   {(Object.keys(moments) as (keyof typeof moments)[]).map(name=><label className="check-label" key={name}>
+    <input type="checkbox" disabled={!preferences.visible} checked={preferences[name]??name!=='rain'} onChange={e=>update({...preferences,[name]:e.target.checked})}/>{moments[name]}
+   </label>)}
+   <small>雨天效果手动开启，不读取位置。生日取自标题里带「生日」的约定，纪念日也会记得我们在一起的日期。</small>
+  </details>
+  <small>开关只保存在这台设备上。录音、写作和看照片时会暂时隐藏装饰。</small></section>
 }
 
 

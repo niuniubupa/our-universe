@@ -1,3 +1,5 @@
+import {HomeArchive} from './MemoryDates'
+import {HomeMoments} from './HomeMoments'
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, BookHeart, CalendarHeart, Camera, Check, Heart, ImagePlus, MessageCircle, Plus, Settings, Sparkles } from 'lucide-react'
 import type { Entry, Message, Photo } from './lib'
@@ -7,7 +9,8 @@ import { HomeUniverse } from './HomeUniverse'
 import './home-info.css'
 
 type Props={
- photos:Photo[];openPhoto:(index:number)=>void;upload:()=>void;busy:boolean;
+ stageDecor?:React.ReactNode;
+ editPhoto:(photo:Photo)=>void;photos:Photo[];openPhoto:(index:number)=>void;upload:()=>void;busy:boolean;
  names:string[];startDate:string;line:string;entries:Entry[];latestMessage?:Message;future?:Entry;
  author:(id:string)=>string;write:()=>void;openPhotos:()=>void;openDiary:()=>void;openChat:()=>void;
  openPlans:()=>void;openPlan:(entry:Entry)=>void;addPlan:()=>void;settings:()=>void;
@@ -35,9 +38,10 @@ export function StoryHome(p:Props){
    <TogetherCard names={p.names} startDate={p.startDate} settings={p.settings}/>
    <section className="home-little-records" aria-labelledby="home-records-title"><span className="home-info-kicker" id="home-records-title">一点一点，攒成我们的日常</span><div className="home-record-grid"><button onClick={p.openPhotos}><Camera size={16}/><strong>{p.photos.length}</strong><span>近期照片</span></button><button onClick={p.openDiary}><BookHeart size={16}/><strong>{sharedDiaries.length}</strong><span>共享日记</span></button><button onClick={p.openPlans}><Check size={16}/><strong>{completed.length}</strong><span>完成约定</span></button></div></section>
    <p className="home-personal-line">{p.line || '不用每一天都特别，和你一起，就很好。'}</p>
+   <HomeArchive edit={p.editPhoto}><HomeMoments entries={p.entries} startDate={p.startDate} upload={p.upload}/></HomeArchive>
    <div className="home-record-actions"><button onClick={p.write} disabled={p.busy}><Plus size={15}/>记下今天</button><button onClick={p.upload} disabled={p.busy}><ImagePlus size={15}/>上传照片</button></div>
   </aside>
-  <div className="home-info-stage"><HomeUniverse photos={p.photos} openPhoto={p.openPhoto} upload={p.upload} busy={p.busy}/></div>
+  <div className="home-info-stage">{p.stageDecor}<HomeUniverse photos={p.photos} openPhoto={p.openPhoto} upload={p.upload} busy={p.busy}/></div>
   <aside className="home-info-right" aria-label="下一件期待和小纸条">
    <section className="home-next-ticket"><div className="home-side-heading"><CalendarHeart size={17}/><h2>下一件期待</h2></div><h3>{p.future?.title || '下一次，想和你一起……'}</h3><div className="home-expect-count">{remaining===null?<Heart size={35}/>:remaining===0?<strong className="home-expect-today">就是今天</strong>:<><small>还有</small><strong>{remaining}</strong><span>天</span></>}</div><p>{p.future?.event_date?longDate(p.future.event_date):'一次约会，一场旅行，或者一顿一起做的晚饭。'}</p>{p.future?.content && <p className="home-expect-note">{p.future.content}</p>}<button onClick={()=>p.future?p.openPlan(p.future):p.addPlan()}>{p.future?'打开我们的约定':'写下一个期待'}<ArrowUpRight size={14}/></button></section>
    <section className="home-side-wishes"><div className="home-side-heading"><Sparkles size={16}/><h2>还想和你一起</h2><span>{wishes.length}</span></div>{otherWishes.length?otherWishes.map(entry=><button className="home-side-wish" key={entry.id} onClick={()=>p.openPlan(entry)}><Heart size={12}/><span>{entry.title}</span><ArrowUpRight size={12}/></button>):<p>还有好多想一起做的小事，等我们慢慢写。</p>}<button className="home-small-link" onClick={p.addPlan}><Plus size={13}/>再许一个小心愿</button></section>
